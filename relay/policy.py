@@ -146,14 +146,28 @@ RO_COMMAND_RE = re.compile(
 RO_COMMAND_BAD = re.compile(r"[>|;&`]|\$\(|--pre\b|--output\b|\s-o\s|-OutFile", re.I)
 
 
+PATH_TOKEN_RE = re.compile(r"""[^\s"'`=<>|;&()]*[\\/~][^\s"'`<>|;&()]*""")
+
+
 def _mentions_protected(text: str, protected: list[str]) -> str:
+    """A protected path named in a shell command, in any spelling: raw text, or a path-like token that resolves
+    (symlinks, macOS /var -> /private/var, Windows 8.3 short names, ~) into a protected folder."""
+    from .util import protected_paths
     low = text.lower().replace("\\", "/")
-    for p in protected:
+    for p in protected + protected_paths(raw=True):
         if p.lower().replace("\\", "/") in low:
             return p
     for marker in (".agent-relay", "/.claude/", "/.ssh/", ".claude.json"):
         if marker in low:
             return marker
+    for tok in PATH_TOKEN_RE.findall(text):
+        try:
+            resolved = norm_path(os.path.expanduser(tok))
+        except (OSError, ValueError):
+            continue
+        for p in protected:
+            if is_within(resolved, p):
+                return p
     return ""
 
 

@@ -48,6 +48,15 @@ class GuardHardeningTest(unittest.TestCase):
         ok, _ = policy.check(agy("run_command", {"CommandLine": f"cat {token}"}), "agy")
         self.assertFalse(ok)
 
+    @unittest.skipIf(os.name == "nt", "symlinks need extra privileges on Windows")
+    def test_protected_path_through_symlink(self):
+        link = os.path.join(self.ws, "innocent")
+        os.symlink(str(util.data_dir()), link)
+        ok, _ = policy.check(agy("run_command", {"CommandLine": f"cat {link}/token"}), "agy")
+        self.assertFalse(ok)
+        ok, _ = policy.check(agy("read_file", {"Path": os.path.join(link, "token")}), "agy")
+        self.assertFalse(ok)
+
     def test_rw_write_without_path_is_denied(self):
         os.environ.update({"RELAY_MODE": "rw", "RELAY_SCOPE": self.ws})
         ok, _ = policy.check(agy("multi_replace", {"Edits": [{"x": 1}]}), "agy")

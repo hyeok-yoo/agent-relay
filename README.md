@@ -64,6 +64,7 @@ From my own use so far: 16 delegations. 15 were rated: 12 used as-is, 3 needed f
 
 ## Features
 
+- **One set of instructions for every agent.** Write your rules once. relay keeps Claude Code's `CLAUDE.md`, Antigravity's rules and OpenCode's `AGENTS.md` in sync, and an edit made in any of them reaches the others. Agent-specific parts go in `<!-- only: claude -->` blocks. Two different edits at once are flagged, never overwritten. Off until you turn it on.
 - **Second opinions from another model family.** Claude sends its plan or diff to Gemini (or another peer) for an independent review, checks each finding against the code, and keeps what holds up. The ratings show over time where the second opinion is worth asking for.
 - **Model tracking and self re-routing.** A collector diffs `agy models`, `opencode models` and public scores about every 20 hours, without spending model tokens. At the next session start, Claude reviews the change and moves `light` / `std` / `deep` to a better model with `relay_config`. You choose `auto`, `ask` or `off`.
 - **Delegation accounting.** Each job records the tokens it avoided against the tokens it cost. Claude rates the result, and task types that lose are flagged so Claude stops delegating them.
@@ -105,6 +106,7 @@ Then start a new Claude Code session and give it a big job. Open the dashboard w
 - **Undo:** `install` backs up every config file it touches and refuses to edit one it cannot parse. `install --remove` undoes it.
 - **Background start:** `autostart` starts the daemon at login (Windows Startup, macOS LaunchAgent, Linux XDG).
 - **Shortcut:** `shortcut` adds a dashboard launcher.
+- **Shared instructions:** `sync init --from claude` builds the shared file from your current `CLAUDE.md`, then `config set sharing.instructions true` turns syncing on. Each file is backed up before relay first writes it. OpenCode is left out by default because free models may keep what they're sent.
 
 ## Examples
 
@@ -166,6 +168,7 @@ flowchart LR
 | `relay_status` | Jobs, quotas, scorecard, savings |
 | `relay_registry` | Detected model changes plus what's needed to decide |
 | `relay_config` | Read or change settings |
+| `relay_sync` | Shared-instruction status, sync, or pick a side after a conflict |
 
 ## FAQ
 

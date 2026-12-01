@@ -100,6 +100,16 @@ SCHEMA: list[dict[str, Any]] = [
     _s("security.peer_env", "list",
        "Extra environment variable names passed to peer processes. Everything else (API keys, tokens) is stripped.",
        "피어 프로세스에 추가로 넘길 환경변수 이름. 나머지(API 키·토큰)는 넘기지 않습니다."),
+    # -- sharing between agents
+    _s("sharing.instructions", "bool",
+       "Keep one shared instruction file in sync across your agents (~/.agent-relay/shared/instructions.md). "
+       "An edit in any agent's own file is carried to the others.",
+       "에이전트들의 지침 파일을 하나의 공용 지침으로 맞춥니다. 어느 에이전트 파일을 고쳐도 나머지에 반영됩니다."),
+    _s("sharing.instruction_targets", "list",
+       "Agents whose instruction file is kept in sync. OpenCode free models may retain input, so add it only if "
+       "your instructions hold nothing private.",
+       "지침을 맞출 에이전트. OpenCode 무료 모델은 입력을 보관할 수 있으니 지침에 사적인 내용이 없을 때만 넣으세요.",
+       enum=["claude", "antigravity", "opencode"]),
     # -- housekeeping
     _s("retention.close_idle_days", "float", "Hide conversations idle this long from the list (nothing deleted). 0 = never.",
        "이 기간 쉰 대화를 목록에서 닫습니다(삭제 아님). 0=안 함.", lo=0, hi=365, unit="days"),

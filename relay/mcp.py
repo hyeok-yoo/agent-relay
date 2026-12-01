@@ -109,6 +109,17 @@ TOOLS: list[dict[str, Any]] = [
          "action": {"type": "string", "enum": ["get", "set", "reset"], "default": "get"},
          "key": {"type": "string", "description": "Dotted key, e.g. gates.gemini_min_5h_pct or gemini.std."},
          "value": {"description": "New value for set (number, bool, string, or array for list settings)."}}}},
+    {"name": "relay_sync", "description": (
+        "Shared instructions across agents (Claude Code, Antigravity, OpenCode). action=status shows each agent's "
+        "file state (in-sync / edited / stale / conflict); sync carries the one edited side to the others; "
+        "use=<source|agent> resolves a conflict by keeping that side. Put agent-specific text in "
+        "<!-- only: claude --> ... <!-- /only --> blocks of the shared source."),
+     "inputSchema": {"type": "object", "properties": {
+         "action": {"type": "string", "enum": ["status", "sync"], "default": "status"},
+         "use": {"type": "string", "enum": ["source", "claude", "antigravity", "opencode"]},
+         "adopt": {"type": "array", "items": {"type": "string", "enum": ["claude", "antigravity", "opencode"]},
+                   "description": "Take over these agents' existing unmanaged files (backed up first). Only when the user agrees."},
+         "dry_run": {"type": "boolean", "default": False}}}},
     {"name": "relay_registry", "description": "Model registry and detected changes (new/removed models, free-model churn, score moves). Use mark_reviewed=true after reviewing.",
      "inputSchema": {"type": "object", "properties": {"mark_reviewed": {"type": "boolean", "default": False}}}},
 ]
@@ -128,6 +139,11 @@ def _compact_status(s: dict[str, Any], score: list[dict[str, Any]]) -> dict[str,
 def call_tool(name: str, a: dict[str, Any]) -> Any:
     if os.environ.get("RELAY_ACTIVE") == "1":
         raise RelayError("nested delegation is not allowed (this agent is itself a relay sub-agent)")
+    if name == "relay_sync":
+        from . import sync
+        if (a.get("action") or "status") == "status":
+            return sync.status()
+        return sync.sync(use=a.get("use"), adopt=a.get("adopt"), dry_run=bool(a.get("dry_run")))
     ensure_daemon()
     if name == "relay_ask":
         a = dict(a)

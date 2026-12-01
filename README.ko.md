@@ -64,6 +64,7 @@ Claude Code를 하루 종일 쓰면서 계속 걸리는 게 두 가지 있었습
 
 ## 기능
 
+- **모든 에이전트가 같은 지침을 씁니다.** 규칙은 한 번만 쓰면 됩니다. Claude Code의 `CLAUDE.md`, Antigravity 규칙, OpenCode의 `AGENTS.md`를 relay가 하나로 맞추고, 어느 파일을 고쳐도 나머지에 반영합니다. 에이전트마다 다른 부분은 `<!-- only: claude -->` 블록에 넣습니다. 두 곳을 동시에 다르게 고치면 덮어쓰지 않고 알려 줍니다. 직접 켜기 전에는 꺼져 있습니다.
 - **다른 회사 모델의 두 번째 의견.** Claude가 자기 계획이나 diff를 Gemini 같은 피어에게 독립 검토로 보내고, 지적을 코드와 맞춰 본 뒤 맞는 것만 반영합니다. 평가가 쌓이면 어떤 일에 두 번째 의견이 값을 하는지 보입니다.
 - **모델 추적과 자동 교체.** 약 20시간마다 `agy models`, `opencode models`, 공개 점수를 비교합니다. 모델 토큰은 쓰지 않습니다. 다음 세션이 시작될 때 Claude가 바뀐 점을 보고, 더 나은 모델이 있으면 `relay_config`로 `light`/`std`/`deep` 배정을 옮깁니다. `auto`·`ask`·`off` 중에서 고를 수 있습니다.
 - **위임 손익 기록.** 작업마다 아낀 토큰과 든 토큰을 남깁니다. Claude가 결과를 평가하고, 손해 보는 유형의 작업은 더 맡기지 말라고 알려 줍니다.
@@ -94,6 +95,7 @@ python3 relay_entry.py doctor
 - `install`은 건드리는 설정 파일을 모두 백업하고, 읽을 수 없는 파일은 손대지 않습니다. `install --remove`로 되돌립니다.
 - `autostart`는 로그인할 때 데몬을 띄웁니다. Windows 시작프로그램, macOS LaunchAgent, Linux XDG를 씁니다.
 - `shortcut`은 대시보드 바로가기를 만듭니다.
+- 공용 지침: `sync init --from claude`로 지금의 `CLAUDE.md`에서 공용 지침을 만들고, `config set sharing.instructions true`로 켭니다. relay가 처음 쓰는 파일은 먼저 백업합니다. OpenCode 무료 모델은 받은 내용을 보관할 수 있어서 기본으로 빠져 있습니다.
 
 ## 쓰는 예
 

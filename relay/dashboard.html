@@ -279,6 +279,9 @@ details.tbl { margin-top: 16px; font-size: 12px; } details.tbl summary { cursor:
 .cfgr .cu { color: var(--ink-3); font-size: 12px; white-space: nowrap; }
 .cfgr .cf { grid-column: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; line-height: 16px; color: var(--ink-3); min-height: 16px; }
 .cfgr .cf .btn { height: 24px; padding: 0 8px; font-size: 12px; }
+.syncb { padding: 10px 0 14px; border-bottom: 1px solid var(--line); }
+.syncr { display: grid; grid-template-columns: 112px 1fr auto; gap: 8px; align-items: center; min-height: 30px; font-size: 13px; }
+.syncr .ck { color: var(--ink); } .syncr .cd { color: var(--ink-3); }
 @media (max-width: 600px) { .cfgr { grid-template-columns: 1fr; } .cfgr .cf { grid-column: 1; } .act { padding: 0 16px; } }
 
 .tip { position: fixed; z-index: 40; pointer-events: none; max-width: 260px; padding: 8px 12px; border-radius: 8px; background: var(--ink); color: var(--bg); font-size: 12px; line-height: 18px; box-shadow: var(--shadow); opacity: 0; transition: opacity 120ms var(--ease); white-space: pre-line; }
@@ -417,6 +420,11 @@ dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24
     return /^ko/i.test(navigator.language || "") ? "ko" : "en";
   })();
   var EN = {
+    "맞춰짐": "In sync", "수정됨(다음 동기화 때 반영)": "Edited (carried over on next sync)", "반영 대기": "Update pending", "파일 없음": "No file",
+    "아직 관리 안 함": "Not managed yet", "꺼짐": "Off", "공용 지침 없음": "No shared source", "이쪽 유지": "Keep this one",
+    "여러 곳에서 동시에 수정됐습니다. 유지할 쪽을 고르세요.": "Edited in more than one place. Pick the one to keep.",
+    "지금 맞추기": "Sync now", "공용 원본": "Shared source", "relay가 관리(백업 후)": "Let relay manage it (backs up first)",
+    "한 곳에서 지침 대부분이 지워져 다른 에이전트에 옮기지 않았습니다. 의도한 거라면 그쪽을 유지하세요.": "Most of the instructions were deleted in one place, so the change wasn't copied. Keep that side if it was intended.", "지침 동기화 상태를 읽지 못했습니다": "Couldn't read sync state", "지침을 맞췄습니다": "Instructions synced",
     "에이전트 상황판": "Agent Relay", "연결 중": "Connecting", "한도 새로고침": "Refresh limits", "설정": "Settings", "작업 현황": "Overview",
     "언어 전환": "Switch language", "대화방": "Rooms", "묶는 기준": "Group by", "프로젝트": "Project", "Claude 세션": "Claude session",
     "대화방 검색": "Search rooms", "검색": "Search", "대화 내용": "Conversation", "작업 과정": "Activity", "끼어들 내용": "Message",
@@ -1186,13 +1194,37 @@ dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24
       h("div", { class: "cc" }, ctl, set.unit ? h("span", { class: "cu", text: set.unit }) : null),
       h("div", { class: "cf" }, dflt, reset, note));
   }
+  // Shared-instruction state per agent, shown at the top of the "sharing" settings group.
+  var SYNC_LBL = { "in-sync": "맞춰짐", edited: "수정됨(다음 동기화 때 반영)", stale: "반영 대기", missing: "파일 없음", unmanaged: "아직 관리 안 함", off: "꺼짐", "no-source": "공용 지침 없음" };
+  function syncBox() { return h("div", { class: "syncb", id: "syncBox" }, h("p", { class: "none", text: T("불러오는 중") })); }
+  async function loadSync() {
+    var box = $("syncBox"); if (!box) return;
+    try {
+      var s = await api("GET", "/api/sync"), rows = (s.targets || []).map(function (t) {
+        var pick = (s.conflict && s.conflict.indexOf(t.agent) >= 0) || (s.held && s.held.side === t.agent);
+        var keep = pick ? h("button", { type: "button", class: "btn", text: T("이쪽 유지"), onclick: function () { runSync(t.agent); } })
+          : t.state === "unmanaged" ? h("button", { type: "button", class: "btn", text: T("relay가 관리(백업 후)"), onclick: function () { runSync(null, [t.agent]); } }) : null;
+        return h("div", { class: "syncr" }, h("span", { class: "ck", text: t.label }), h("span", { class: "cd", text: T(SYNC_LBL[t.state] || t.state) }), keep || h("span"));
+      });
+      var head = s.conflict ? h("p", { class: "cd", text: T("여러 곳에서 동시에 수정됐습니다. 유지할 쪽을 고르세요.") })
+        : s.held ? h("p", { class: "cd", text: T("한 곳에서 지침 대부분이 지워져 다른 에이전트에 옮기지 않았습니다. 의도한 거라면 그쪽을 유지하세요.") }) : null;
+      fill(box, h("div", null, head, rows, h("div", { class: "syncr" }, h("span", { class: "cd", text: T("공용 원본") }), h("span", { class: "cd mono", text: s.source || "" }),
+        s.enabled ? h("button", { type: "button", class: "btn", text: T("지금 맞추기"), onclick: function () { runSync(null); } }) : h("span"))));
+    } catch (e) { fill(box, h("p", { class: "none", text: T("지침 동기화 상태를 읽지 못했습니다") })); }
+  }
+  async function runSync(use, adopt) {
+    try { var r = await api("POST", "/api/sync", { use: use || null, adopt: adopt || [] }); toast(r.ok ? T("지침을 맞췄습니다") : (r.error || "")); }
+    catch (e) { toast(e.message); }
+    loadSync();
+  }
   async function loadCfg() {
     var body = $("cfgBody"); fill(body, h("p", { class: "none", text: T("불러오는 중") }));
     try {
       var r = await api("GET", "/api/config"), list = (r && r.settings) || [], order = [], by = {};
       $("cfgPath").textContent = (r && r.path) || "";
       list.forEach(function (x) { var g = x.group || T("기타"); if (!by[g]) { by[g] = []; order.push(g); } by[g].push(x); });
-      fill(body, order.length ? order.map(function (g) { return h("section", null, h("h3", { text: g }), by[g].map(cfgRow)); }) : h("p", { class: "none", text: T("설정 항목이 없습니다") }));
+      fill(body, order.length ? order.map(function (g) { return h("section", null, h("h3", { text: g }), g === "sharing" ? syncBox() : null, by[g].map(cfgRow)); }) : h("p", { class: "none", text: T("설정 항목이 없습니다") }));
+      loadSync();
     } catch (e) {
       fill(body, h("p", { class: "none", text: e.status === 404 ? T("이 데몬은 설정 API를 지원하지 않습니다. 데몬을 다시 시작하세요.") : T("설정을 불러오지 못했습니다: {0}", e.message) }));
     }

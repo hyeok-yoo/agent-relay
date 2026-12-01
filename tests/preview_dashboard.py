@@ -182,6 +182,11 @@ class H(BaseHTTPRequestHandler):
         if r == "/api/config":
             # Never show the real profile path (it contains the OS user name) in screenshots or recordings.
             return self.out({**settings.describe(), "path": "~/.agent-relay/policy.json"})
+        if r == "/api/sync":  # sample state, home-relative paths only
+            return self.out({"enabled": True, "source": "~/.agent-relay/shared/instructions.md", "conflict": None, "held": None,
+                             "targets": [{"agent": "claude", "label": "Claude Code", "state": "in-sync"},
+                                         {"agent": "antigravity", "label": "Antigravity", "state": "edited"},
+                                         {"agent": "opencode", "label": "OpenCode", "state": "unmanaged"}]})
         return self.out({"pending_changes": [] if EMPTY else [
             {"kind": "new_model", "detail": "new model available: gemini-4.1-neon-high", "ts": T - 4000}]})
 
@@ -209,4 +214,4 @@ class H(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    ThreadingHTTPServer(("127.0.0.1", 47899), H).serve_forever()
+    ThreadingHTTPServer(("127.0.0.1", int(os.environ.get("PORT") or 47899)), H).serve_forever()

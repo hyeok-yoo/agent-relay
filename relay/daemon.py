@@ -18,7 +18,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
-from . import __version__, collector, origin
+from . import __version__, collector, origin, sync
 from .engine import Engine, RelayError
 from .policy import load_policy, save_default_policy_if_missing
 from .util import HAS_SLACK, data_dir, entry_cmd, port, token
@@ -147,6 +147,8 @@ class Handler(BaseHTTPRequestHandler):
         if r == "/api/config":
             from . import settings
             return settings.describe()
+        if r == "/api/sync":
+            return sync.status()
         if r == "/api/events":
             after = float(q.get("after") or 0)
             return [ev for ev in e.events if ev["ts"] > after]
@@ -201,6 +203,12 @@ class Handler(BaseHTTPRequestHandler):
                 return settings.set_value(str(b.get("key") or ""), b.get("value"))
             except settings.SettingError as exc:
                 raise RelayError(str(exc)) from None
+        if r == "/api/sync":
+            try:
+                return sync.sync(use=(str(b["use"]) if b.get("use") else None),
+                                 adopt=[str(x) for x in (b.get("adopt") or [])])
+            except sync.SyncError as exc:
+                raise RelayError(str(exc)) from None
         if r == "/api/changes/reviewed":
             return {"marked": st.mark_changes_reviewed()}
         if r == "/api/shutdown":
@@ -248,6 +256,10 @@ def _background(engine: Engine) -> None:
                 pass
         try:
             collector.collect(engine.store, force=False)
+        except Exception:
+            pass
+        try:
+            sync.sync()  # cheap when nothing changed: reads three small files
         except Exception:
             pass
         watched = time.time() - Handler.seen < 300

@@ -57,6 +57,15 @@ def main(argv: list[str] | None = None) -> int:
     cf.add_argument("action", nargs="?", default="show", choices=["show", "set", "reset", "json"])
     cf.add_argument("key", nargs="?")
     cf.add_argument("value", nargs="?")
+    sy = sub.add_parser("sync", help="shared instructions: relay sync [status|init --from AGENT] [--use SIDE] [--dry-run]")
+    sy.add_argument("action", nargs="?", default="run", choices=["run", "status", "init"])
+    sy.add_argument("--from", dest="from_agent", choices=["claude", "antigravity", "opencode"])
+    sy.add_argument("--use", choices=["source", "claude", "antigravity", "opencode"])
+    sy.add_argument("--adopt", action="append", default=[], choices=["claude", "antigravity", "opencode"],
+                    help="take over an existing file relay has not managed (backed up first)")
+    sy.add_argument("--force", action="store_true")
+    sy.add_argument("--dry-run", action="store_true")
+    sy.add_argument("--quiet", action="store_true")
     u = sub.add_parser("unlock")
     u.add_argument("--job")
     sub.add_parser("stop")
@@ -82,6 +91,8 @@ def main(argv: list[str] | None = None) -> int:
             print(exc)
             return 1
         return 0
+    if args.cmd == "sync":
+        return _sync_cmd(args)
     if args.cmd == "config":
         from . import settings
         try:
@@ -243,17 +254,50 @@ def _autostart(remove: bool) -> int:
     return 0
 
 
+def _sync_cmd(args: argparse.Namespace) -> int:
+    from . import sync
+    try:
+        if args.action == "status":
+            _print(sync.status())
+            return 0
+        if args.action == "init":
+            if not args.from_agent:
+                print("relay sync init --from claude|antigravity|opencode", file=sys.stderr)
+                return 2
+            _print(sync.init(args.from_agent, force=args.force))
+            return 0
+        r = sync.sync(use=args.use, adopt=args.adopt, dry_run=args.dry_run)
+    except sync.SyncError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    if not args.quiet or not r.get("ok") or r.get("changed"):
+        _print(r)
+    return 0 if r.get("ok") else 1
+
+
 def _brief() -> int:
     """SessionStart hook: one line of context only when something needs attention. Never starts the daemon."""
+    notes = []
+    try:
+        from . import sync
+        r = sync.sync()
+        if r.get("held"):
+            notes.append(f"A shared-instructions edit in {r['held']['side']} removes most of the text, so it was not "
+                         "copied to the other agents. Ask the user whether that was intended (relay_sync use=...).")
+        elif r.get("conflict"):
+            notes.append(f"Shared instructions were edited in {', '.join(r['conflict'])} at once; nothing was "
+                         "overwritten. Tell the user and ask which side to keep (relay_sync use=...).")
+        elif r.get("changed"):
+            notes.append(f"Shared instructions updated from {r.get('from') or 'source'} "
+                         f"({', '.join(c['side'] for c in r['changed'])}); changes apply from the next session.")
+    except Exception:
+        pass
     try:
         from .store import Store
         from .util import db_path
-        if not db_path().exists():
-            return 0
-        st = Store()
-        pending = st.pending_changes()
-        q = st.kv_get("quota") or {}
-        notes = []
+        st = Store() if db_path().exists() else None
+        pending = st.pending_changes() if st else []
+        q = (st.kv_get("quota") if st else None) or {}
         from .policy import load_policy
         on_change = (load_policy().get("models") or {}).get("on_change", "auto")
         if pending and on_change == "auto":
@@ -266,10 +310,10 @@ def _brief() -> int:
         gem5 = ((q.get("gemini") or {}).get("5h") or {}).get("pct")
         if gem5 is not None and gem5 < 15:
             notes.append(f"Gemini 5h quota at {gem5}%: prefer opencode for delegation.")
-        if notes:
-            print("[relay] " + " ".join(notes))
     except Exception:
         pass
+    if notes:
+        print("[relay] " + " ".join(notes))
     return 0
 
 

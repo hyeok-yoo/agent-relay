@@ -74,6 +74,11 @@ DEFAULT_POLICY: dict[str, Any] = {
                             "~/.local/share/opencode", "~/.aws", "~/.ai-shared"],
         "peer_env": [],
     },
+    "sharing": {                # off until the user opts in (setup screen or `relay sync init`)
+        "instructions": False,
+        "instruction_targets": ["claude", "antigravity"],  # OpenCode free models may keep input: opt-in only
+        "paths": {},
+    },
     "retention": {
         "close_idle_days": 7,   # hide from the list; nothing deleted
         "delete_days": 0,       # 0 = never delete automatically

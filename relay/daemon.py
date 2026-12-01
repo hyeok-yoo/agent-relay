@@ -198,9 +198,10 @@ class Handler(BaseHTTPRequestHandler):
         if r in ("/api/config", "/api/config/reset"):
             from . import settings
             try:
+                by = "agent" if b.get("by") == "agent" else "user"
                 if r.endswith("reset"):
-                    return settings.reset(str(b.get("key") or ""))
-                return settings.set_value(str(b.get("key") or ""), b.get("value"))
+                    return settings.reset(str(b.get("key") or ""), by=by)
+                return settings.set_value(str(b.get("key") or ""), b.get("value"), by=by)
             except settings.SettingError as exc:
                 raise RelayError(str(exc)) from None
         if r == "/api/sync":

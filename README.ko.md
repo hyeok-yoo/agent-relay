@@ -66,6 +66,7 @@ Claude Code를 하루 종일 쓰면서 계속 걸리는 게 두 가지 있었습
 ## 기능
 
 - **모든 에이전트가 같은 지침을 씁니다.** 규칙은 한 번만 쓰면 됩니다. Claude Code의 `CLAUDE.md`, Antigravity 규칙, OpenCode의 `AGENTS.md`를 relay가 하나로 맞추고, 어느 파일을 고쳐도 나머지에 반영합니다. 에이전트마다 다른 부분은 `<!-- only: claude -->` 블록에 넣습니다. 두 곳을 동시에 다르게 고치면 덮어쓰지 않고 알려 줍니다. 직접 켜기 전에는 꺼져 있습니다.
+- **메모리와 대화 기록도 함께 씁니다.** 사용자와 프로젝트에 관한 메모를 한 폴더에 두고, 모든 에이전트가 `relay_memory`로 읽고 씁니다. 두 에이전트가 서로의 수정을 덮어쓰지 않게 확인합니다. 세션을 시작하면 같은 프로젝트에서 다른 에이전트와 최근에 나눈 대화 목록이 보이고, `relay_history`로 그 대화를 읽을 수 있습니다. 둘 다 직접 켜기 전에는 꺼져 있습니다.
 - **Claude Code로도, Antigravity로도 지휘합니다.** 서로가 서로의 피어입니다. Antigravity는 Claude Code에게 리뷰나 꼼꼼한 수정을 맡기고(Claude 요금제로 백그라운드 실행), Claude Code는 Gemini에게 묻습니다. OpenCode 무료 모델은 양쪽의 잡일을 받습니다. 자기 자신은 피어 목록에 뜨지 않습니다.
 - **다른 회사 모델의 두 번째 의견.** Claude가 자기 계획이나 diff를 Gemini 같은 피어에게 독립 검토로 보내고, 지적을 코드와 맞춰 본 뒤 맞는 것만 반영합니다. 평가가 쌓이면 어떤 일에 두 번째 의견이 값을 하는지 보입니다.
 - **모델 추적과 자동 교체.** 약 20시간마다 `agy models`, `opencode models`, 공개 점수를 비교합니다. 모델 토큰은 쓰지 않습니다. 다음 세션이 시작될 때 Claude가 바뀐 점을 보고, 더 나은 모델이 있으면 `relay_config`로 `light`/`std`/`deep` 배정을 옮깁니다. `auto`·`ask`·`off` 중에서 고를 수 있습니다.
@@ -98,6 +99,7 @@ python3 relay_entry.py doctor
 - `autostart`는 로그인할 때 데몬을 띄웁니다. Windows 시작프로그램, macOS LaunchAgent, Linux XDG를 씁니다.
 - `shortcut`은 대시보드 바로가기를 만듭니다.
 - 공용 지침: `sync init --from claude`로 지금의 `CLAUDE.md`에서 공용 지침을 만들고, `config set sharing.instructions true`로 켭니다. relay가 처음 쓰는 파일은 먼저 백업합니다. OpenCode 무료 모델은 받은 내용을 보관할 수 있어서 기본으로 빠져 있습니다.
+- 공용 메모리와 대화 기록: `config set sharing.memory true`, `config set sharing.history true`. `sharing.memory_dir`로 이미 쓰는 메모 폴더를 지정할 수 있습니다.
 
 ## 쓰는 예
 
@@ -156,7 +158,7 @@ flowchart LR
 서브에이전트는 Claude 한도를 씁니다. 이건 일을 다른 한도로 넘기고, 넘긴 게 이득이었는지 기록합니다.
 
 **코드가 밖으로 나가나요?**
-이미 쓰고 계신 피어(Antigravity, OpenCode)를 통해서만, 그쪽 약관대로 나갑니다. relay 자체는 `127.0.0.1`하고만 통신합니다. 선택 기능인 Artificial Analysis 점수 조회는 코드 없이 공개 점수만 받아 옵니다.
+이미 쓰고 계신 피어(Antigravity, OpenCode)를 통해서만, 그쪽 약관대로 나갑니다. relay 자체는 `127.0.0.1`하고만 통신합니다. 선택 기능인 Artificial Analysis 점수 조회는 코드 없이 공개 점수만 받아 옵니다. 공용 지침·메모리·대화 기록은 켜 둔 에이전트에게만 가고, 에이전트가 읽은 뒤에는 그 회사 약관을 따릅니다. 공유 범위는 에이전트가 스스로 넓힐 수 없습니다. `sharing.*`, `security.*` 설정은 대시보드나 명령줄에서만 바뀝니다.
 
 **맥에서 되나요?**
 CI에서 macOS(arm64·인텔), Windows, Linux로 테스트를 돌립니다. 저는 매일 Windows에서 씁니다. 맥에서 `doctor` 결과가 이상하면 이슈로 알려 주십시오.

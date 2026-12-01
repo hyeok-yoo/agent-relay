@@ -67,6 +67,7 @@ From my own use so far: 16 delegations. 15 were rated: 12 used as-is, 3 needed f
 ## Features
 
 - **One set of instructions for every agent.** Write your rules once. relay keeps Claude Code's `CLAUDE.md`, Antigravity's rules and OpenCode's `AGENTS.md` in sync, and an edit made in any of them reaches the others. Agent-specific parts go in `<!-- only: claude -->` blocks. Two different edits at once are flagged, never overwritten. Off until you turn it on.
+- **Shared memory and history.** Notes about you and your projects live in one folder that every agent reads and writes through `relay_memory`, with edit checks so two agents can't overwrite each other. At session start each agent also sees what you recently did with the other one in the same project, and can read those conversations with `relay_history`. Both are off until you turn them on.
 - **Lead with Claude Code or with Antigravity.** Each gets the other as a peer: Antigravity can ask Claude Code for a review or a careful fix (run headless on your Claude plan), and Claude Code can ask Gemini. OpenCode's free models take chores for either. An agent is never offered itself as a peer.
 - **Second opinions from another model family.** Claude sends its plan or diff to Gemini (or another peer) for an independent review, checks each finding against the code, and keeps what holds up. The ratings show over time where the second opinion is worth asking for.
 - **Model tracking and self re-routing.** A collector diffs `agy models`, `opencode models` and public scores about every 20 hours, without spending model tokens. At the next session start, Claude reviews the change and moves `light` / `std` / `deep` to a better model with `relay_config`. You choose `auto`, `ask` or `off`.
@@ -110,6 +111,7 @@ Then start a new Claude Code or Antigravity session and give it a big job. Open 
 - **Background start:** `autostart` starts the daemon at login (Windows Startup, macOS LaunchAgent, Linux XDG).
 - **Shortcut:** `shortcut` adds a dashboard launcher.
 - **Shared instructions:** `sync init --from claude` builds the shared file from your current `CLAUDE.md`, then `config set sharing.instructions true` turns syncing on. Each file is backed up before relay first writes it. OpenCode is left out by default because free models may keep what they're sent.
+- **Shared memory and history:** `config set sharing.memory true` and `config set sharing.history true`. `sharing.memory_dir` can point at a notes folder you already keep.
 
 ## Examples
 
@@ -173,6 +175,8 @@ flowchart LR
 | `relay_registry` | Detected model changes plus what's needed to decide |
 | `relay_config` | Read or change settings |
 | `relay_sync` | Shared-instruction status, sync, or pick a side after a conflict |
+| `relay_memory` | List, read, search, write or delete shared notes |
+| `relay_history` | Recent conversations with the other agent, or read one |
 
 ## FAQ
 
@@ -183,7 +187,7 @@ Yes, as of the terms revised in December 2026, which explicitly allow running th
 They spend your Claude quota. This sends the work to other quotas, and keeps a record of when that was worth it.
 
 **Does my code leave my machine?**
-Only through the peers you already use (Antigravity, OpenCode), under their own terms. relay itself talks only to `127.0.0.1`. The optional Artificial Analysis score lookup sends no code, only an API request for public model scores.
+Only through the peers you already use (Antigravity, OpenCode), under their own terms. relay itself talks only to `127.0.0.1`. The optional Artificial Analysis score lookup sends no code, only an API request for public model scores. Shared instructions, memory and history reach only the agents you turn them on for; once an agent reads them, that agent's provider terms apply. An agent can't widen sharing by itself: `sharing.*` and `security.*` settings change only from the dashboard or the CLI.
 
 **I only use Antigravity (and maybe OpenCode). Is this for me?**
 Yes. `install` registers relay in Antigravity too, so Antigravity leads: it hands chores to OpenCode's free models, and to Claude Code if you have it. Shared instructions, model tracking, quota gates and the dashboard work the same way.

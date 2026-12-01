@@ -89,6 +89,9 @@ DEFAULT_POLICY: dict[str, Any] = {
         "instructions": False,
         "instruction_targets": ["claude", "antigravity"],  # OpenCode free models may keep input: opt-in only
         "paths": {},
+        "memory": False,         # shared notes folder, read/written through relay_memory
+        "memory_dir": "",        # empty = ~/.agent-relay/shared/memory
+        "history": False,        # show the other agent's recent conversations at session start
     },
     "retention": {
         "close_idle_days": 7,   # hide from the list; nothing deleted

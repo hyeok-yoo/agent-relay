@@ -16,9 +16,12 @@ from .util import policy_path, read_json, write_json
 
 
 def _s(key: str, typ: str, desc: str, desc_ko: str, *, lo: float | None = None, hi: float | None = None,
-       enum: list[str] | None = None, unit: str | None = None) -> dict[str, Any]:
-    return {"key": key, "group": key.split(".")[0], "type": typ, "min": lo, "max": hi, "enum": enum, "unit": unit,
-            "desc": desc, "desc_ko": desc_ko}
+       enum: list[str] | None = None, unit: str | None = None, empty_ok: bool = False) -> dict[str, Any]:
+    group = key.split(".")[0]
+    # What is shared with which agent, and the guard's own rules, are the user's call: an agent asking through
+    # relay_config is refused, so a prompt-injected session cannot widen sharing or loosen the guard.
+    return {"key": key, "group": group, "type": typ, "min": lo, "max": hi, "enum": enum, "unit": unit,
+            "desc": desc, "desc_ko": desc_ko, "human_only": group in ("sharing", "security"), "empty_ok": empty_ok}
 
 
 MODEL = "Model id as listed by `agy models` (see relay_registry). "
@@ -122,6 +125,17 @@ SCHEMA: list[dict[str, Any]] = [
        "your instructions hold nothing private.",
        "지침을 맞출 에이전트. OpenCode 무료 모델은 입력을 보관할 수 있으니 지침에 사적인 내용이 없을 때만 넣으세요.",
        enum=["claude", "antigravity", "opencode"]),
+    _s("sharing.memory", "bool",
+       "Shared memory: one folder of notes every lead agent can list, read and write (relay_memory). Its short "
+       "index is shown at each session start.",
+       "공용 메모리: 지휘하는 에이전트들이 함께 보고 쓰는 메모 폴더(relay_memory). 세션 시작 때 목록이 보입니다."),
+    _s("sharing.memory_dir", "str",
+       "Folder for shared memory. Empty = ~/.agent-relay/shared/memory. Point it at an existing notes folder to share that.",
+       "공용 메모리 폴더. 비우면 ~/.agent-relay/shared/memory. 이미 쓰는 메모 폴더를 지정해도 됩니다.", empty_ok=True),
+    _s("sharing.history", "bool",
+       "At session start, list your recent conversations with the other agent in the same project "
+       "(titles only; details on request via relay_history).",
+       "세션 시작 때 같은 프로젝트에서 다른 에이전트와 나눈 최근 대화 제목을 보여 줍니다(내용은 relay_history로 요청 시)."),
     # -- housekeeping
     _s("retention.close_idle_days", "float", "Hide conversations idle this long from the list (nothing deleted). 0 = never.",
        "이 기간 쉰 대화를 목록에서 닫습니다(삭제 아님). 0=안 함.", lo=0, hi=365, unit="days"),
@@ -166,7 +180,7 @@ def _coerce(spec: dict[str, Any], value: Any) -> Any:
             v = [str(x).strip() for x in value if str(x).strip()]
         else:
             v = str(value).strip()
-            if not v:
+            if not v and not spec.get("empty_ok"):
                 raise ValueError
     except (ValueError, TypeError, json.JSONDecodeError):
         raise SettingError(f"{key}: expected {t}" + (" (JSON array or comma-separated)" if t == "list" else "")) from None
@@ -188,10 +202,13 @@ def describe() -> dict[str, Any]:
     return {"path": str(policy_path()), "settings": out}
 
 
-def set_value(key: str, value: Any) -> dict[str, Any]:
+def set_value(key: str, value: Any, by: str = "user") -> dict[str, Any]:
     spec = BY_KEY.get(key)
     if not spec:
         raise SettingError(f"unknown setting {key!r}. Known: {', '.join(BY_KEY)}")
+    if by == "agent" and spec.get("human_only"):
+        raise SettingError(f"{key} can only be changed by the user (dashboard settings or `relay config set`). "
+                           "Tell the user what you would change and why.")
     v = _coerce(spec, value)
     merged = load_policy()
     user = read_json(policy_path(), {}) or {}
@@ -207,10 +224,10 @@ def set_value(key: str, value: Any) -> dict[str, Any]:
     return {"ok": True, "key": key, "value": v}
 
 
-def reset(key: str) -> dict[str, Any]:
+def reset(key: str, by: str = "user") -> dict[str, Any]:
     if key not in BY_KEY:
         raise SettingError(f"unknown setting {key!r}")
-    return set_value(key, _get(DEFAULT_POLICY, key))
+    return set_value(key, _get(DEFAULT_POLICY, key), by=by)
 
 
 def as_text() -> str:

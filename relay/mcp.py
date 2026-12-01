@@ -133,7 +133,7 @@ TOOLS: list[dict[str, Any]] = [
         "Read or change agent-relay settings (quota gates, daily caps, timeouts, model per level, safety). "
         "action=get lists every setting with its current value, default and meaning; set changes one (validated); "
         "reset restores the default. Change settings only when the user asks or after relay_registry shows a better "
-        "model; say what you changed and why."),
+        "model; say what you changed and why. sharing.* and security.* are the user's to change: you cannot set them."),
      "inputSchema": {"type": "object", "properties": {
          "action": {"type": "string", "enum": ["get", "set", "reset"], "default": "get"},
          "key": {"type": "string", "description": "Dotted key, e.g. gates.gemini_min_5h_pct or gemini.std."},
@@ -149,6 +149,27 @@ TOOLS: list[dict[str, Any]] = [
          "adopt": {"type": "array", "items": {"type": "string", "enum": ["claude", "antigravity", "opencode"]},
                    "description": "Take over these agents' existing unmanaged files (backed up first). Only when the user agrees."},
          "dry_run": {"type": "boolean", "default": False}}}},
+    {"name": "relay_memory", "description": (
+        "Shared memory with your other agents: one note per topic. list = index; read name -> body + sha; "
+        "search query; write name body [description] [agents] (pass sha from read to update an existing note; "
+        "a changed sha means another agent edited it: read again and merge); delete name sha (goes to trash). "
+        "Save durable facts about the user, their preferences and their projects, not task logs. Never secrets."),
+     "inputSchema": {"type": "object", "properties": {
+         "action": {"type": "string", "enum": ["list", "read", "search", "write", "delete"], "default": "list"},
+         "name": {"type": "string"}, "query": {"type": "string"}, "body": {"type": "string"},
+         "description": {"type": "string", "description": "One line shown in the index."},
+         "agents": {"type": "array", "items": {"type": "string", "enum": ["claude", "antigravity", "opencode"]},
+                    "description": "Limit who sees the note; omit for all."},
+         "sha": {"type": "string"}}}},
+    {"name": "relay_history", "description": (
+        "Your conversations with the OTHER agent (Claude Code or Antigravity). recent = latest ones in this "
+        "project (pass cwd); read source id [last] = the last exchanges of one conversation; search query. Use it "
+        "when the user refers to work done in the other agent or you continue the same project."),
+     "inputSchema": {"type": "object", "properties": {
+         "action": {"type": "string", "enum": ["recent", "read", "search"], "default": "recent"},
+         "source": {"type": "string", "enum": ["claude", "antigravity"], "description": "Default: the other agent."},
+         "id": {"type": "string"}, "query": {"type": "string"}, "cwd": {"type": "string"},
+         "last": {"type": "integer", "default": 6}}}},
     {"name": "relay_registry", "description": "Model registry and detected changes (new/removed models, free-model churn, score moves). Use mark_reviewed=true after reviewing.",
      "inputSchema": {"type": "object", "properties": {"mark_reviewed": {"type": "boolean", "default": False}}}},
 ]
@@ -165,9 +186,53 @@ def _compact_status(s: dict[str, Any], score: list[dict[str, Any]]) -> dict[str,
     }
 
 
+def memory_tool(a: dict[str, Any], lead: str) -> Any:
+    from . import memory
+    if not memory.config()["enabled"]:
+        raise RelayError("shared memory is off (setting sharing.memory); the user turns it on")
+    act = a.get("action") or "list"
+    try:
+        if act == "list":
+            return memory.entries(lead)
+        if act == "read":
+            return memory.read(str(a.get("name") or ""), lead)
+        if act == "search":
+            return memory.search(str(a.get("query") or ""), lead)
+        if act == "write":
+            return memory.write(str(a.get("name") or ""), str(a.get("body") or ""), lead, a.get("description"),
+                                a.get("agents"), a.get("sha"))
+        if act == "delete":
+            return memory.delete(str(a.get("name") or ""), lead, str(a.get("sha") or ""))
+    except memory.MemoryError_ as exc:
+        raise RelayError(str(exc)) from None
+    raise RelayError(f"unknown action {act}")
+
+
+def history_tool(a: dict[str, Any], lead: str) -> Any:
+    from . import history
+    if not (load_policy().get("sharing") or {}).get("history"):
+        raise RelayError("conversation sharing is off (setting sharing.history); the user turns it on")
+    src = str(a.get("source") or ("antigravity" if lead == "claude" else "claude"))
+    act = a.get("action") or "recent"
+    try:
+        if act == "recent":
+            return history.recent(src, a.get("cwd") or None, limit=10)
+        if act == "read":
+            return history.read(src, str(a.get("id") or ""), last=int(a.get("last") or 6))
+        if act == "search":
+            return history.search(str(a.get("query") or ""), src, a.get("cwd") or None)
+    except ValueError as exc:
+        raise RelayError(str(exc)) from None
+    raise RelayError(f"unknown action {act}")
+
+
 def call_tool(name: str, a: dict[str, Any]) -> Any:
     if os.environ.get("RELAY_ACTIVE") == "1":
         raise RelayError("nested delegation is not allowed (this agent is itself a relay sub-agent)")
+    if name == "relay_memory":
+        return memory_tool(a, LEAD)
+    if name == "relay_history":
+        return history_tool(a, LEAD)
     if name == "relay_sync":
         from . import sync
         if (a.get("action") or "status") == "status":
@@ -200,7 +265,8 @@ def call_tool(name: str, a: dict[str, Any]) -> Any:
         if act == "get":
             from . import settings
             return settings.as_text()
-        return api("POST", "/api/config" + ("/reset" if act == "reset" else ""), {"key": a.get("key"), "value": a.get("value")})
+        return api("POST", "/api/config" + ("/reset" if act == "reset" else ""),
+                   {"key": a.get("key"), "value": a.get("value"), "by": "agent"})
     if name == "relay_registry":
         reg = api("GET", "/api/registry")
         if a.get("mark_reviewed"):

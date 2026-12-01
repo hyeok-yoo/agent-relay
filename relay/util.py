@@ -68,6 +68,21 @@ def console_python() -> str:
     return sys.executable
 
 
+def uri_to_path(uri: str) -> str:
+    """file:// URI to a local path: keeps Windows drive letters (file:///C:/x, file://C:/x) and UNC hosts."""
+    import urllib.parse
+    u = urllib.parse.urlparse(uri)
+    if u.scheme != "file":
+        return uri
+    path = urllib.parse.unquote(u.path)
+    host = urllib.parse.unquote(u.netloc)
+    if re.match(r"^[A-Za-z]:$", host):
+        return host + path
+    if host and host != "localhost":
+        return f"//{host}{path}"
+    return path[1:] if re.match(r"^/[A-Za-z]:", path) else path
+
+
 def entry_cmd() -> str:
     """Shell command prefix that runs this install's launcher."""
     return f'python "{ENTRY.as_posix()}"'
@@ -223,6 +238,9 @@ _REDACT = [
     (re.compile(r"hooks\.slack\.com/services/[A-Za-z0-9/]+"), "hooks.slack.com/services/[REDACTED]"),
     (re.compile(r"(?i)\b(api[_-]?key|x-api-key|password|secret|token)(\s*[:=]\s*)[\"']?[A-Za-z0-9._\-]{16,}"), r"\1\2[REDACTED]"),
     (re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}"), "gh_[REDACTED]"),
+    (re.compile(r"(?i)\b(authorization\s*:\s*basic\s+)[A-Za-z0-9+/=]{8,}"), r"\1[REDACTED]"),
+    (re.compile(r"\b([a-z][a-z0-9+.-]{1,15}://[^\s:/@]+:)[^\s@/]{3,}@"), r"\1[REDACTED]@"),
+    (re.compile(r"\bprivate_[A-Za-z0-9_\-]{10,}"), "private_[REDACTED]"),
     (re.compile(r"\bAIza[0-9A-Za-z_\-]{30,}"), "AIza[REDACTED]"),
     (re.compile(r"\b\d{8,12}:[A-Za-z0-9_\-]{30,}"), "[TG_TOKEN_REDACTED]"),
 ]

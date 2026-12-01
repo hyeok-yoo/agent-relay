@@ -69,6 +69,16 @@ def main(argv: list[str] | None = None) -> int:
     sy.add_argument("--force", action="store_true")
     sy.add_argument("--dry-run", action="store_true")
     sy.add_argument("--quiet", action="store_true")
+    me = sub.add_parser("memory", help="shared memory: relay memory [list|read NAME|search TEXT]")
+    me.add_argument("action", nargs="?", default="list", choices=["list", "read", "search", "index"])
+    me.add_argument("arg", nargs="?")
+    me.add_argument("--lead", default="claude", choices=["claude", "antigravity"])
+    hi = sub.add_parser("history", help="other agent's conversations: relay history [recent|read ID|search TEXT] --source S")
+    hi.add_argument("action", nargs="?", default="recent", choices=["recent", "read", "search"])
+    hi.add_argument("arg", nargs="?")
+    hi.add_argument("--source", default="antigravity", choices=["claude", "antigravity"])
+    hi.add_argument("--cwd")
+    hi.add_argument("--last", type=int, default=6)
     u = sub.add_parser("unlock")
     u.add_argument("--job")
     sub.add_parser("stop")
@@ -94,8 +104,39 @@ def main(argv: list[str] | None = None) -> int:
             print(exc)
             return 1
         return 0
+    if args.cmd in ("memory", "history", "sync", "config") and os.environ.get("RELAY_ACTIVE") == "1":
+        print("error: not available inside a relay peer", file=sys.stderr)
+        return 2
     if args.cmd == "sync":
         return _sync_cmd(args)
+    if args.cmd == "memory":
+        from . import memory
+        try:
+            if args.action == "index":
+                print(memory.index_text(args.lead))
+            elif args.action == "list":
+                _print(memory.entries(args.lead))
+            elif args.action == "read":
+                _print(memory.read(args.arg or "", args.lead))
+            else:
+                _print(memory.search(args.arg or "", args.lead))
+        except memory.MemoryError_ as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 2
+        return 0
+    if args.cmd == "history":
+        from . import history
+        try:
+            if args.action == "recent":
+                _print(history.recent(args.source, args.cwd, limit=10))
+            elif args.action == "read":
+                print(history.read(args.source, args.arg or "", last=args.last)["text"])
+            else:
+                _print(history.search(args.arg or "", args.source, args.cwd))
+        except ValueError as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 2
+        return 0
     if args.cmd == "config":
         from . import settings
         try:
@@ -318,9 +359,62 @@ def _brief(lead: str = "claude") -> int:
                          f"Your Gemini 5h quota is at {gem5}%: hand big reads to the claude or opencode peer via relay_ask.")
     except Exception:
         pass
-    if notes:
-        print("[relay] " + " ".join(notes))
+    payload = _hook_payload()
+    if lead == "antigravity" and payload:
+        try:  # key names only (no values): shows whether Antigravity passes the workspace folder
+            from .util import data_dir
+            (data_dir() / "agy-hook-keys.json").write_text(json.dumps(sorted(payload)), encoding="utf-8")
+        except Exception:
+            pass
+    blocks = []
+    try:
+        from . import memory
+        if memory.config()["enabled"]:
+            blocks.append(memory.index_text(lead))
+    except Exception:
+        pass
+    try:
+        from .policy import load_policy
+        if (load_policy().get("sharing") or {}).get("history"):
+            from . import history
+            other = "antigravity" if lead == "claude" else "claude"
+            cwd = _payload_cwd(payload)
+            exclude = str(payload.get("session_id") or payload.get("conversationId") or "") or None
+            blocks.append(history.brief_text(other, cwd, exclude=exclude))
+    except Exception:
+        pass
+    text = "\n\n".join(x for x in (["[relay] " + " ".join(notes)] if notes else []) + blocks if x)
+    if not text:
+        return 0
+    if lead == "antigravity":  # Antigravity injects SessionStart output only in this shape
+        print(json.dumps({"injectSteps": [{"systemMessage": {"systemMessage": text}}]}, ensure_ascii=False))
+    else:
+        print(text)
     return 0
+
+
+def _hook_payload() -> dict:
+    try:
+        if sys.stdin is None or sys.stdin.isatty():
+            return {}
+        raw = sys.stdin.read()
+        d = json.loads(raw) if raw.strip() else {}
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+
+def _payload_cwd(p: dict) -> str | None:
+    """Project folder from a SessionStart payload (Claude: cwd; Antigravity: a workspace URI if present)."""
+    from .util import uri_to_path
+    for k in ("cwd", "workspaceRoot", "workspace_root"):
+        if isinstance(p.get(k), str) and p[k]:
+            return p[k]
+    for k in ("workspaceUris", "workspace_uris", "workspaces"):
+        v = p.get(k)
+        if isinstance(v, list) and v and isinstance(v[0], str):
+            return uri_to_path(v[0])
+    return None
 
 
 if __name__ == "__main__":

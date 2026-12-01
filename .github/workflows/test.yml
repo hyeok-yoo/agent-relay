@@ -1,0 +1,49 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            python: "3.11"
+          - os: windows-latest
+            python: "3.13"
+          - os: macos-latest       # Apple Silicon (arm64)
+            python: "3.11"
+          - os: macos-latest
+            python: "3.13"
+          - os: macos-15-intel     # Intel (x86_64); GitHub supports this label until the macOS 15 image retires in 2027
+            python: "3.12"
+          - os: ubuntu-latest
+            python: "3.12"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Show platform
+        run: python -c "import platform, sys; print(sys.version); print(platform.platform(), platform.machine())"
+      - name: Unit tests (standard library only)
+        run: python -m unittest discover -s tests -p "test_*.py" -v
+      - name: CLI smoke test
+        shell: bash
+        env:
+          RELAY_HOME: ${{ runner.temp }}/relay-home
+          RELAY_PORT: "47900"
+        run: |
+          python relay_entry.py config > /dev/null
+          python relay_entry.py config set limits.idle_timeout_min 15
+          python relay_entry.py status > /dev/null
+          python relay_entry.py stop

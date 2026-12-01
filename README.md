@@ -7,8 +7,8 @@
 <h3 align="center">Delegation tools hard-code model names and go stale the week a new model ships. This one notices and re-routes itself.</h3>
 
 <p align="center">
-An MCP server that lets Claude Code hand big reads, reviews and chores to Antigravity and OpenCode,<br>
-keeps score of whether each hand-off actually saved tokens, and moves each level to a better model when one appears.
+An MCP server that gives Claude Code a second opinion from other model families, and hands big reads and chores<br>
+to Antigravity and OpenCode. It keeps score of what each hand-off was worth, and moves to better models when they appear.
 </p>
 
 <p align="center">
@@ -40,7 +40,13 @@ keeps score of whether each hand-off actually saved tokens, and moves each level
 
 ## Why
 
-I use Claude Code all day, and a lot of my quota went to work that didn't need Claude: reading a 3,000-line log, a second look at a big diff, writing boilerplate tests. Antigravity and OpenCode can do that work on their own quotas. Wiring them in was easy. Two problems remained.
+I use Claude Code all day, and two things kept bothering me.
+
+The first is blind spots. When Claude reviews a plan or a diff it wrote itself, it tends to miss the same things it missed while writing it. A model from another company, trained differently, misses different things. Gemini in Antigravity is a good second reader, and it sees long files whole.
+
+The second is quota. A lot of mine went to work that didn't need Claude: reading a 3,000-line log, writing boilerplate tests. Antigravity and OpenCode can do that on their own quotas.
+
+Wiring them in was easy. Two problems remained.
 
 1. Every hand-off has a fixed cost: the peer re-reads context, a new conversation takes about a minute, and Claude still has to write the request and check the answer. Some hand-offs cost more than they save, and I had no way to tell which.
 2. Peer model names were hard-coded, so each new model meant editing config by hand.
@@ -48,15 +54,17 @@ I use Claude Code all day, and a lot of my quota went to work that didn't need C
 | | Plain delegation | agent-relay |
 |---|---|---|
 | New model ships | Edit config by hand | Detected for free, Claude re-routes and tells you |
+| Reviewing Claude's own work | Claude checks itself | A different model family reviews the plan or diff; Claude verifies each point |
 | Did the hand-off pay off? | Unknown | Tokens saved vs. spent per job, rated `ok` / `fixed` / `redo` |
 | Peer quota running low | Find out when it errors | Refused before sending, with the reason |
 | Long job | Killed by a fixed timeout | Stopped only after a stretch with no activity |
 | What is the peer doing? | Wait and hope | Thoughts, files, commands and plan, live |
 
-From my own use so far: 16 delegations. 15 were rated: 12 used as-is, 3 needed fixes, none redone. The 8 Gemini reviews each read about 129k tokens of files so Claude didn't have to, at about 4.5k tokens of Claude's effort each. These are relay's own estimates from one person's use, not a benchmark.
+From my own use so far: 16 delegations. 15 were rated: 12 used as-is, 3 needed fixes, none redone. The 8 Gemini reviews each read about 129k tokens of files so Claude didn't have to, at about 4.5k tokens of Claude's effort each. In one of those reviews, Gemini found 14 real defects in a diff Claude had written, including stale closures and async init races, and nearly all of them were adopted. It also gets things wrong: one review flagged a decoding bug that wasn't there, and another missed a variant of an issue. That's why Claude verifies every point and rates the result instead of applying it blindly. All of these are relay's own records from one person's use, not a benchmark.
 
 ## Features
 
+- **Second opinions from another model family.** Claude sends its plan or diff to Gemini (or another peer) for an independent review, checks each finding against the code, and keeps what holds up. The ratings show over time where the second opinion is worth asking for.
 - **Model tracking and self re-routing.** A collector diffs `agy models`, `opencode models` and public scores about every 20 hours, without spending model tokens. At the next session start, Claude reviews the change and moves `light` / `std` / `deep` to a better model with `relay_config`. You choose `auto`, `ask` or `off`.
 - **Delegation accounting.** Each job records the tokens it avoided against the tokens it cost. Claude rates the result, and task types that lose are flagged so Claude stops delegating them.
 - **Quota gates.** Delegation is refused below your thresholds for Antigravity's 5-hour and weekly pools, or past a daily cap. It stops automatically on account-suspension errors.

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/banner.png" alt="agent-relay: Claude Code hands work to Antigravity and OpenCode, and moves to new models the day they ship" width="100%">
+  <img src="docs/banner.png" alt="agent-relay: your AI coding agents share instructions and memory, hand work to each other, and move to new models the day they ship" width="100%">
 </p>
 
 <p align="center"><b>English</b> · <a href="README.ko.md">한국어</a></p>
@@ -16,8 +16,8 @@ of what each hand-off was worth and moves to better models when they appear.
   <img src="https://img.shields.io/badge/python-3.11%2B-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.11+">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-4c4c4c?style=for-the-badge" alt="Windows, macOS, Linux">
   <img src="https://img.shields.io/badge/MCP-server-111111?style=for-the-badge" alt="MCP server">
-  <img src="https://img.shields.io/badge/Claude%20Code-lead%20or%20peer-D97757?style=for-the-badge&logo=claude&logoColor=white" alt="Claude Code: lead or peer">
-  <img src="https://img.shields.io/badge/Antigravity-lead%20or%20peer-4285F4?style=for-the-badge&logo=google&logoColor=white" alt="Antigravity: lead or peer">
+  <img src="https://img.shields.io/badge/Claude%20Code-lead%20or%20peer-D97757?style=for-the-badge" alt="Claude Code: lead or peer">
+  <img src="https://img.shields.io/badge/Antigravity-lead%20or%20peer-4285F4?style=for-the-badge" alt="Antigravity: lead or peer">
   <img src="https://img.shields.io/badge/OpenCode-peer-128a6b?style=for-the-badge" alt="OpenCode: peer">
   <br>
   <a href="https://github.com/hyeok-yoo/agent-relay/actions/workflows/test.yml"><img src="https://img.shields.io/github/actions/workflow/status/hyeok-yoo/agent-relay/test.yml?branch=main&style=for-the-badge&label=tests" alt="Tests"></a>

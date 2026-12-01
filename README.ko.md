@@ -15,8 +15,8 @@ Claude Code, Antigravity, OpenCode를 한 팀으로 묶는 MCP 서버입니다. 
   <img src="https://img.shields.io/badge/python-3.11%2B-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.11+">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-4c4c4c?style=for-the-badge" alt="Windows, macOS, Linux">
   <img src="https://img.shields.io/badge/MCP-server-111111?style=for-the-badge" alt="MCP server">
-  <img src="https://img.shields.io/badge/Claude%20Code-lead%20or%20peer-D97757?style=for-the-badge&logo=claude&logoColor=white" alt="Claude Code: lead or peer">
-  <img src="https://img.shields.io/badge/Antigravity-lead%20or%20peer-4285F4?style=for-the-badge&logo=google&logoColor=white" alt="Antigravity: lead or peer">
+  <img src="https://img.shields.io/badge/Claude%20Code-lead%20or%20peer-D97757?style=for-the-badge" alt="Claude Code: lead or peer">
+  <img src="https://img.shields.io/badge/Antigravity-lead%20or%20peer-4285F4?style=for-the-badge" alt="Antigravity: lead or peer">
   <img src="https://img.shields.io/badge/OpenCode-peer-128a6b?style=for-the-badge" alt="OpenCode: peer">
   <br>
   <a href="https://github.com/hyeok-yoo/agent-relay/actions/workflows/test.yml"><img src="https://img.shields.io/github/actions/workflow/status/hyeok-yoo/agent-relay/test.yml?branch=main&style=for-the-badge&label=tests" alt="Tests"></a>
@@ -145,6 +145,20 @@ flowchart LR
 - **가드 훅.** 피어가 도구를 부를 때마다 `PreToolUse` 훅이 검사합니다. 읽기 작업은 읽기만, 편집 작업은 `scope` 안에서만 쓸 수 있고, 보호 경로는 어느 쪽이든 거절합니다.
 - **편집 작업의 명령 실행.** Antigravity가 스스로 허락을 구하는 명령은 기본값으로 거절합니다(`security.agy_edit_commands = harness`). agy 자체 정책이 묻지 않고 실행하는 명령만 통과합니다.
 - **저장 위치.** 데이터는 전부 `~/.agent-relay`에 있습니다(SQLite, 로그, `policy.json`). 비밀값은 소유자만 읽을 수 있게 저장하고, 저장되는 결과에서는 가립니다.
+
+### MCP 도구
+
+| 도구 | 하는 일 |
+|---|---|
+| `relay_ask` | `gemini`, `claude`, `opencode`, `agy-claude`에게 레벨을 정해 일을 맡김 |
+| `relay_wait` | 작업 결과 받기 |
+| `relay_rate` | 결과가 쓸 만했는지 기록(배정 판단에 쓰임) |
+| `relay_status` | 작업, 한도, 성적표, 절약량 |
+| `relay_registry` | 감지된 모델 변경과 판단에 필요한 정보 |
+| `relay_config` | 설정 읽기·바꾸기 |
+| `relay_sync` | 공용 지침 상태 확인, 맞추기, 충돌 시 유지할 쪽 선택 |
+| `relay_memory` | 공용 메모 목록·읽기·검색·쓰기·삭제 |
+| `relay_history` | 다른 에이전트와의 최근 대화 목록, 대화 읽기 |
 
 ## 자주 묻는 것
 

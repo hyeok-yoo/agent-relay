@@ -149,6 +149,9 @@ class Handler(BaseHTTPRequestHandler):
             return settings.describe()
         if r == "/api/sync":
             return sync.status()
+        if r == "/api/setup":
+            from . import setup
+            return setup.state()
         if r == "/api/events":
             after = float(q.get("after") or 0)
             return [ev for ev in e.events if ev["ts"] > after]
@@ -203,6 +206,12 @@ class Handler(BaseHTTPRequestHandler):
                     return settings.reset(str(b.get("key") or ""), by=by)
                 return settings.set_value(str(b.get("key") or ""), b.get("value"), by=by)
             except settings.SettingError as exc:
+                raise RelayError(str(exc)) from None
+        if r == "/api/setup":
+            from . import settings, setup
+            try:
+                return setup.apply(b)
+            except (settings.SettingError, sync.SyncError) as exc:
                 raise RelayError(str(exc)) from None
         if r == "/api/sync":
             try:

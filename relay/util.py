@@ -6,6 +6,7 @@ import json
 import os
 import pathlib
 import re
+import threading
 import secrets
 import sys
 from typing import Any
@@ -201,9 +202,21 @@ def read_json(path: pathlib.Path, default: Any = None) -> Any:
 
 def write_json(path: pathlib.Path, data: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    os.replace(tmp, path)
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")  # concurrent writers never share a temp file
+    try:
+        tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        for attempt in range(20):
+            try:
+                os.replace(tmp, path)
+                break
+            except PermissionError:  # Windows: another writer is replacing the same file right now
+                if attempt == 19:
+                    raise
+                import time
+                time.sleep(0.05)
+    finally:
+        if tmp.exists():
+            tmp.unlink()
 
 
 def norm_path(path: str) -> str:

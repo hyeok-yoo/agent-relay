@@ -21,7 +21,7 @@ def _s(key: str, typ: str, desc: str, desc_ko: str, *, lo: float | None = None, 
     # What is shared with which agent, and the guard's own rules, are the user's call: an agent asking through
     # relay_config is refused, so a prompt-injected session cannot widen sharing or loosen the guard.
     return {"key": key, "group": group, "type": typ, "min": lo, "max": hi, "enum": enum, "unit": unit,
-            "desc": desc, "desc_ko": desc_ko, "human_only": group in ("sharing", "security"), "empty_ok": empty_ok}
+            "desc": desc, "desc_ko": desc_ko, "human_only": group in ("sharing", "security", "peers"), "empty_ok": empty_ok}
 
 
 MODEL = "Model id as listed by `agy models` (see relay_registry). "

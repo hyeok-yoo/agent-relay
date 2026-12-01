@@ -133,7 +133,7 @@ TOOLS: list[dict[str, Any]] = [
         "Read or change agent-relay settings (quota gates, daily caps, timeouts, model per level, safety). "
         "action=get lists every setting with its current value, default and meaning; set changes one (validated); "
         "reset restores the default. Change settings only when the user asks or after relay_registry shows a better "
-        "model; say what you changed and why. sharing.* and security.* are the user's to change: you cannot set them."),
+        "model; say what you changed and why. sharing.*, security.* and peers.* are the user's to change: you cannot set them."),
      "inputSchema": {"type": "object", "properties": {
          "action": {"type": "string", "enum": ["get", "set", "reset"], "default": "get"},
          "key": {"type": "string", "description": "Dotted key, e.g. gates.gemini_min_5h_pct or gemini.std."},

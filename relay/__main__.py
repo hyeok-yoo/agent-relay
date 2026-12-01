@@ -50,6 +50,7 @@ def main(argv: list[str] | None = None) -> int:
     i = sub.add_parser("install")
     i.add_argument("--remove", action="store_true", help="unregister relay (and v2) everywhere")
     sub.add_parser("doctor")
+    sub.add_parser("setup", help="choose peers and what your agents share (same as the dashboard setup screen)")
     br = sub.add_parser("brief")
     br.add_argument("--lead", default="claude", choices=["claude", "antigravity"])
     sec = sub.add_parser("secret", help="store a secret from hidden terminal input (never paste keys into chat)")
@@ -103,12 +104,22 @@ def main(argv: list[str] | None = None) -> int:
         except ConfigUnreadable as exc:
             print(exc)
             return 1
+        if not args.remove:
+            from .setup import done
+            from .util import entry_cmd
+            if not done():
+                print("\nNext: choose peers and what your agents may share. Nothing is shared until you do.\n"
+                      f"  {entry_cmd()} dashboard   (setup screen opens on first visit)\n"
+                      f"  {entry_cmd()} setup       (same questions in this terminal)")
         return 0
-    if args.cmd in ("memory", "history", "sync", "config") and os.environ.get("RELAY_ACTIVE") == "1":
+    if args.cmd in ("memory", "history", "sync", "config", "setup") and os.environ.get("RELAY_ACTIVE") == "1":
         print("error: not available inside a relay peer", file=sys.stderr)
         return 2
     if args.cmd == "sync":
         return _sync_cmd(args)
+    if args.cmd == "setup":
+        from .setup import run_cli
+        return run_cli()
     if args.cmd == "memory":
         from . import memory
         try:

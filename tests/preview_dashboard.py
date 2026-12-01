@@ -182,6 +182,14 @@ class H(BaseHTTPRequestHandler):
         if r == "/api/config":
             # Never show the real profile path (it contains the OS user name) in screenshots or recordings.
             return self.out({**settings.describe(), "path": "~/.agent-relay/policy.json"})
+        if r == "/api/setup":  # sample first run; PREVIEW_SETUP=1 shows the setup screen
+            return self.out({"done": not os.environ.get("PREVIEW_SETUP"), "agents": {"claude": True, "antigravity": True, "opencode": True},
+                             "peers": {"enabled": ["gemini", "agy-claude", "opencode", "claude"], "available": {"gemini": True, "claude": True, "opencode": True, "agy-claude": True}},
+                             "instruction_files": {"claude": {"path": "~/.claude/CLAUDE.md", "exists": True, "chars": 4210},
+                                                   "antigravity": {"path": "~/.gemini/.../rules.md", "exists": False, "chars": None},
+                                                   "opencode": {"path": "~/.config/opencode/AGENTS.md", "exists": False, "chars": None}},
+                             "shared_source_exists": False, "memory_dir_default": "~/.agent-relay/shared/memory",
+                             "sharing": {"instructions": False, "instruction_targets": [], "memory": False, "memory_dir": "", "history": False}})
         if r == "/api/sync":  # sample state, home-relative paths only
             return self.out({"enabled": True, "source": "~/.agent-relay/shared/instructions.md", "conflict": None, "held": None,
                              "targets": [{"agent": "claude", "label": "Claude Code", "state": "in-sync"},
@@ -192,6 +200,8 @@ class H(BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+        if self.path.startswith("/api/setup"):
+            return self.out({"ok": True, "changed": []})
         if self.path.startswith("/api/config"):
             try:
                 res = settings.reset(body["key"]) if self.path.endswith("reset") else settings.set_value(body["key"], body.get("value"))

@@ -105,7 +105,7 @@ python3 relay_entry.py doctor
 [OK] Antigravity guard hook (~/.gemini/config/hooks.json)
 ```
 
-Then start a new Claude Code or Antigravity session and give it a big job. Open the dashboard with `python3 relay_entry.py dashboard`.
+Open the dashboard with `python3 relay_entry.py dashboard`. On first visit a setup screen asks which peers relay may use and what your agents may share; nothing is shared until you tick it (`setup` asks the same questions in a terminal). Then start a new Claude Code or Antigravity session and give it a big job.
 
 - **Undo:** `install` backs up every config file it touches and refuses to edit one it cannot parse. `install --remove` undoes it.
 - **Background start:** `autostart` starts the daemon at login (Windows Startup, macOS LaunchAgent, Linux XDG).

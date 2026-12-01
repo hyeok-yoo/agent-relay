@@ -279,6 +279,17 @@ details.tbl { margin-top: 16px; font-size: 12px; } details.tbl summary { cursor:
 .cfgr .cu { color: var(--ink-3); font-size: 12px; white-space: nowrap; }
 .cfgr .cf { grid-column: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; line-height: 16px; color: var(--ink-3); min-height: 16px; }
 .cfgr .cf .btn { height: 24px; padding: 0 8px; font-size: 12px; }
+#setup { width: min(640px, calc(100vw - 32px)); max-height: 90dvh; padding: 0; }
+#setup[open] { display: flex; flex-direction: column; }
+.setupr { padding: 0 24px 20px; margin-top: 8px; }
+.setupe { padding: 0 24px; color: var(--bad); font-size: 13px; min-height: 0; }
+.sopt { display: grid; grid-template-columns: 20px 1fr; gap: 4px 10px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.sopt input[type=checkbox] { margin-top: 3px; }
+.sopt b { font-weight: 600; } .sopt .cd { grid-column: 2; color: var(--ink-3); font-size: 13px; line-height: 18px; }
+.sopt .sub { grid-column: 2; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 13px; }
+.sopt .warn { grid-column: 2; color: var(--warn, #b26b00); font-size: 12px; }
+.sagents { display: flex; flex-wrap: wrap; gap: 8px 18px; padding: 8px 0 4px; font-size: 13px; }
+.sagents .no { color: var(--ink-3); text-decoration: line-through; }
 .syncb { padding: 10px 0 14px; border-bottom: 1px solid var(--line); }
 .syncr { display: grid; grid-template-columns: 112px 1fr auto; gap: 8px; align-items: center; min-height: 30px; font-size: 13px; }
 .syncr .ck { color: var(--ink); } .syncr .cd { color: var(--ink-3); }
@@ -398,7 +409,15 @@ dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24
   <div class="cfgh"><h2 id="cfgT">설정</h2><button class="btn icon quiet" id="cfgX" type="button" aria-label="닫기"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <p class="cfgn">Claude에게 '위임 설정 바꿔줘'라고 말해도 relay_config 도구로 같은 설정을 바꿉니다.</p>
   <p class="cfgn mono" id="cfgPath"></p>
+  <p class="cfgn"><button class="btn" id="cfgSetup" type="button">시작 설정 다시 하기</button></p>
   <div class="cfgb" id="cfgBody"></div>
+</dialog>
+<dialog id="setup" aria-labelledby="setupT">
+  <div class="cfgh"><h2 id="setupT">시작 설정</h2><button class="btn icon quiet" id="setupX" type="button" aria-label="닫기" hidden><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <p class="cfgn">무엇을 어느 에이전트와 나눌지 고르세요. 고르기 전에는 아무것도 공유하지 않습니다. 나중에 설정에서 언제든 바꿀 수 있습니다.</p>
+  <div class="cfgb" id="setupBody"></div>
+  <p class="setupe" id="setupErr" role="alert"></p>
+  <div class="row setupr"><button class="btn" id="setupSkip" type="button">아무것도 공유 안 함</button><button class="btn primary" id="setupSave" type="button">저장</button></div>
 </dialog>
 <div class="tip" id="tip" role="tooltip"></div>
 <div class="toast" id="toast" role="status"></div>
@@ -420,6 +439,21 @@ dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24
     return /^ko/i.test(navigator.language || "") ? "ko" : "en";
   })();
   var EN = {
+    "시작 설정": "Setup", "아무것도 공유 안 함": "Share nothing", "아무것도 공유하지 않습니다. 설정에서 언제든 켤 수 있습니다.": "Nothing is shared. Turn sharing on any time in Settings.",
+    "시작 설정을 불러오지 못했습니다: {0}": "Couldn't load setup: {0}", "저장하지 못했습니다(아무것도 바뀌지 않음): {0}": "Couldn't save (nothing changed): {0}",
+    "아직 지침 파일이 있는 에이전트가 없습니다. 어느 에이전트에서든 지침을 먼저 쓰면 여기서 고를 수 있습니다.": "None of your agents has an instruction file yet. Write instructions in any agent first, then pick it here.", "저장": "Save", "시작 설정 다시 하기": "Run setup again",
+    "무엇을 어느 에이전트와 나눌지 고르세요. 고르기 전에는 아무것도 공유하지 않습니다. 나중에 설정에서 언제든 바꿀 수 있습니다.": "Choose what each agent may see. Nothing is shared until you choose, and you can change it any time in Settings.",
+    "이 PC의 에이전트": "Agents on this computer", "Claude Code와 Antigravity 중 어느 쪽을 열든 그쪽이 지휘하고, 나머지가 피어가 됩니다.": "Whichever of Claude Code or Antigravity you open leads; the others become its peers.",
+    "relay가 일을 맡길 피어": "Peers relay may hand work to", "이 PC에서 찾지 못했습니다": "Not found on this computer",
+    "Antigravity의 Gemini: 큰 파일 읽기, 교차 리뷰": "Gemini in Antigravity: big reads, cross-review", "Claude Code: 독립 리뷰, 꼼꼼한 수정 (Claude 요금제 사용)": "Claude Code: independent review, careful fixes (uses your Claude plan)",
+    "OpenCode 무료 모델: 명세가 분명한 잡일": "OpenCode free models: chores with a clear spec", "Antigravity 한도로 쓰는 Claude: 비상용": "Claude on your Antigravity quota: emergencies",
+    "공유 (기본은 모두 꺼짐)": "Sharing (all off by default)", "지침 공유": "Share instructions", "메모리 공유": "Share memory", "대화 기록 공유": "Share conversation history",
+    "CLAUDE.md, Antigravity 규칙, OpenCode AGENTS.md를 하나로 맞춥니다. 어느 쪽을 고쳐도 나머지에 반영되고, 각 에이전트의 회사(Anthropic, Google 등)가 매 세션 이 지침을 받습니다. relay가 처음 쓰는 파일은 먼저 백업합니다.": "Keeps CLAUDE.md, Antigravity's rules and OpenCode's AGENTS.md as one. An edit in any of them reaches the others, and each agent's provider (Anthropic, Google, ...) receives these instructions every session. Files are backed up before relay first writes them.",
+    "맞출 에이전트:": "Agents:", "{0}의 지금 지침에서 시작 ({1}자)": "Start from {0}'s current instructions ({1} chars)", "공용 지침이 이미 있습니다. 그대로 이어 씁니다.": "A shared source already exists; relay keeps using it.",
+    "OpenCode 무료 모델은 받은 내용을 보관할 수 있습니다. 지침에 사적인 내용이 있으면 OpenCode는 빼세요.": "Free OpenCode models may keep what they're sent. Leave OpenCode out if your instructions mention anything private.",
+    "사용자와 프로젝트에 관한 메모를 한 폴더에 두고 지휘하는 에이전트들이 함께 읽고 씁니다. 메모 이름과 한 줄 설명은 매 세션 시작 때 자동으로 보이고, 읽은 내용에는 그 에이전트 회사의 약관이 적용됩니다.": "Notes about you and your projects live in one folder your lead agents read and write. Note names and one-line descriptions are shown to them at every session start; once an agent reads a note, its provider's terms apply.",
+    "폴더:": "Folder:", "세션을 시작할 때 같은 프로젝트에서 다른 에이전트와 나눈 최근 대화 제목을 보여 주고, 요청하면 다른 에이전트와의 어떤 대화든 내용을 읽게 합니다.": "At session start, show recent conversation titles with the other agent in the same project, and let each agent read any of your conversations with the other on request.",
+    "공유 없이 시작합니다. 설정에서 언제든 켤 수 있습니다.": "Starting with nothing shared. Turn sharing on any time in Settings.", "설정을 저장했습니다": "Settings saved",
     "맞춰짐": "In sync", "수정됨(다음 동기화 때 반영)": "Edited (carried over on next sync)", "반영 대기": "Update pending", "파일 없음": "No file",
     "아직 관리 안 함": "Not managed yet", "꺼짐": "Off", "공용 지침 없음": "No shared source", "이쪽 유지": "Keep this one",
     "여러 곳에서 동시에 수정됐습니다. 유지할 쪽을 고르세요.": "Edited in more than one place. Pick the one to keep.",
@@ -1239,8 +1273,75 @@ dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24
       fill(body, h("p", { class: "none", text: e.status === 404 ? T("이 데몬은 설정 API를 지원하지 않습니다. 데몬을 다시 시작하세요.") : T("설정을 불러오지 못했습니다: {0}", e.message) }));
     }
   }
+  // ---- first-run setup: peers and what is shared. Every sharing option starts unticked.
+  var AG = { claude: "Claude Code", antigravity: "Antigravity", opencode: "OpenCode" };
+  var PEER_DESC = { gemini: "Antigravity의 Gemini: 큰 파일 읽기, 교차 리뷰", claude: "Claude Code: 독립 리뷰, 꼼꼼한 수정 (Claude 요금제 사용)",
+    opencode: "OpenCode 무료 모델: 명세가 분명한 잡일", "agy-claude": "Antigravity 한도로 쓰는 Claude: 비상용" };
+  function chk(id, on, dis) { return h("input", { type: "checkbox", id: id, checked: on || null, disabled: dis || null }); }
+  function sopt(id, on, title, desc, extra) {
+    return h("div", { class: "sopt" }, chk(id, on), h("label", { for: id }, h("b", { text: title })), h("p", { class: "cd", text: desc }), extra || null);
+  }
+  async function openSetup() {
+    var s; try { s = await api("GET", "/api/setup"); } catch (e) { toast(T("시작 설정을 불러오지 못했습니다: {0}", e.message)); return; }
+    $("setupErr").textContent = "";
+    var ag = s.agents || {}, av = (s.peers && s.peers.available) || {}, en = (s.peers && s.peers.enabled) || [], sh = s.sharing || {};
+    var have = Object.keys(AG).filter(function (a) { return ag[a]; });
+    var files = s.instruction_files || {};
+    var peers = h("div", null, ["gemini", "claude", "opencode", "agy-claude"].map(function (p) {
+      return h("div", { class: "sopt" }, chk("sp-" + p, av[p] && en.indexOf(p) >= 0, !av[p]),
+        h("label", { for: "sp-" + p }, h("b", { text: peerName(p) })), h("p", { class: "cd", text: T(av[p] ? PEER_DESC[p] : "이 PC에서 찾지 못했습니다") }));
+    }));
+    var tg = h("div", { class: "sub" }, T("맞출 에이전트:"), have.map(function (a) {
+      return h("label", null, chk("st-" + a, ((sh.instruction_targets || []).length ? sh.instruction_targets : ["claude", "antigravity"]).indexOf(a) >= 0), " " + AG[a]);
+    }));
+    var fromSel = h("select", { id: "sfrom" }, have.filter(function (a) { return files[a] && files[a].exists; }).map(function (a) {
+      return h("option", { value: a, text: T("{0}의 지금 지침에서 시작 ({1}자)", AG[a], ko(files[a].chars || 0)) });
+    }));
+    var from = s.shared_source_exists ? h("p", { class: "cd", text: T("공용 지침이 이미 있습니다. 그대로 이어 씁니다.") })
+      : fromSel.options.length ? h("div", { class: "sub" }, fromSel)
+      : h("p", { class: "warn", text: T("아직 지침 파일이 있는 에이전트가 없습니다. 어느 에이전트에서든 지침을 먼저 쓰면 여기서 고를 수 있습니다.") });
+    var dir = h("input", { type: "text", id: "smdir", value: sh.memory_dir || "", placeholder: s.memory_dir_default || "", class: "mono", style: "flex:1;min-width:220px" });
+    fill($("setupBody"),
+      h("h3", { text: T("이 PC의 에이전트") }),
+      h("div", { class: "sagents" }, Object.keys(AG).map(function (a) { return h("span", { class: ag[a] ? "" : "no", text: (ag[a] ? "✓ " : "") + AG[a] }); })),
+      h("p", { class: "cd", text: T("Claude Code와 Antigravity 중 어느 쪽을 열든 그쪽이 지휘하고, 나머지가 피어가 됩니다.") }),
+      h("h3", { text: T("relay가 일을 맡길 피어") }), peers,
+      h("h3", { text: T("공유 (기본은 모두 꺼짐)") }),
+      sopt("ss-ins", sh.instructions, T("지침 공유"), T("CLAUDE.md, Antigravity 규칙, OpenCode AGENTS.md를 하나로 맞춥니다. 어느 쪽을 고쳐도 나머지에 반영되고, 각 에이전트의 회사(Anthropic, Google 등)가 매 세션 이 지침을 받습니다. relay가 처음 쓰는 파일은 먼저 백업합니다."),
+        [tg, from, h("p", { class: "warn", text: T("OpenCode 무료 모델은 받은 내용을 보관할 수 있습니다. 지침에 사적인 내용이 있으면 OpenCode는 빼세요.") })]),
+      sopt("ss-mem", sh.memory, T("메모리 공유"), T("사용자와 프로젝트에 관한 메모를 한 폴더에 두고 지휘하는 에이전트들이 함께 읽고 씁니다. 메모 이름과 한 줄 설명은 매 세션 시작 때 자동으로 보이고, 읽은 내용에는 그 에이전트 회사의 약관이 적용됩니다."),
+        h("div", { class: "sub" }, T("폴더:"), dir)),
+      sopt("ss-his", sh.history, T("대화 기록 공유"), T("세션을 시작할 때 같은 프로젝트에서 다른 에이전트와 나눈 최근 대화 제목을 보여 주고, 요청하면 다른 에이전트와의 어떤 대화든 내용을 읽게 합니다.")));
+    $("setupX").hidden = !s.done;  // first run must be answered; a re-run can be closed
+    $("setup").showModal();
+  }
+  async function saveSetup(skip) {
+    var have = Object.keys(AG), body;
+    if (skip) body = { skip: true };
+    else {
+      var targets = have.filter(function (a) { var c = $("st-" + a); return c && c.checked; });
+      body = { peers: ["gemini", "claude", "opencode", "agy-claude"].filter(function (p) { var c = $("sp-" + p); return c && c.checked; }),
+        instructions: { on: $("ss-ins").checked, targets: targets, from: pickFrom(targets) },
+        memory: { on: $("ss-mem").checked, dir: $("smdir").value.trim() }, history: { on: $("ss-his").checked } };
+    }
+    $("setupSave").disabled = $("setupSkip").disabled = true;
+    try { await api("POST", "/api/setup", body); $("setup").close(); toast(skip ? T("아무것도 공유하지 않습니다. 설정에서 언제든 켤 수 있습니다.") : T("설정을 저장했습니다")); }
+    catch (e) { $("setupErr").textContent = T("저장하지 못했습니다(아무것도 바뀌지 않음): {0}", e.message); }
+    finally { $("setupSave").disabled = $("setupSkip").disabled = false; }
+  }
+  function pickFrom(targets) {
+    var sel = $("sfrom"); if (!sel || !sel.options.length) return null;
+    if (targets.indexOf(sel.value) >= 0) return sel.value;
+    for (var i = 0; i < sel.options.length; i++) if (targets.indexOf(sel.options[i].value) >= 0) return sel.options[i].value;
+    return sel.value;
+  }
+  $("setupSave").addEventListener("click", function () { saveSetup(false); });
+  $("setupSkip").addEventListener("click", function () { saveSetup(true); });
+  $("setup").addEventListener("cancel", function (e) { if ($("setupX").hidden) e.preventDefault(); });  // first run: Esc is not an answer
+  $("setupX").addEventListener("click", function () { $("setup").close(); });
   $("btnCfg").addEventListener("click", function () { $("cfg").showModal(); loadCfg(); });
   $("cfgX").addEventListener("click", function () { $("cfg").close(); });
+  $("cfgSetup").addEventListener("click", function () { $("cfg").close(); openSetup(); });
   $("cfg").addEventListener("click", function (e) { if (e.target === this) this.close(); });
 
   // ---- actions
@@ -1260,6 +1361,7 @@ dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24
 
   seg(); view("rooms"); renderHead(); renderLog(true); compose();
   pollStatus().then(pollThread);
+  api("GET", "/api/setup").then(function (s) { if (s && !s.done) openSetup(); }, function () {});
 })();
 </script>
 </body>

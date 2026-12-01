@@ -19,14 +19,14 @@ def sess(i, peer, label, project, title, ago, status="idle", **k):
 
 
 SESS = [
-    sess(1, "gemini", "perf-floor3d", "HA", "HA 대시보드 다크 모드와 카드 성능", 40, "busy"),
-    sess(2, "gemini", "perf-cards", "HA", "HA 대시보드 다크 모드와 카드 성능", 900),
-    sess(3, "opencode", "unit-tests", "agent-relay", "멀티 에이전트 작업 분담 시스템", 7000, model="deepseek-v4.1-flash-free"),
-    sess(4, "agy-claude", "design-second-opinion", "agent-relay", "멀티 에이전트 작업 분담 시스템", 90000, model="claude-opus-5-5-high"),
+    sess(1, "gemini", "perf-floor3d", "HA", "Dashboard dark mode and card performance", 40, "busy"),
+    sess(2, "gemini", "perf-cards", "HA", "Dashboard dark mode and card performance", 900),
+    sess(3, "opencode", "unit-tests", "agent-relay", "Multi-agent task routing", 7000, model="deepseek-v4.1-flash-free"),
+    sess(4, "agy-claude", "design-second-opinion", "agent-relay", "Multi-agent task routing", 90000, model="claude-opus-5-5-high"),
     sess(5, "gemini", "logs", "image-pipeline", "", 180000),
-    sess(6, "opencode", "old-docs", "HA", "지난달 문서 정리", 800000, "closed"),
+    sess(6, "opencode", "old-docs", "HA", "Clean up last month's docs", 800000, "closed"),
 ]
-LONG = """**Assumptions**: Primary deployment uses `PLAN_YOO` (~12 rooms, 24 lights).
+LONG = """**Assumptions**: Primary deployment uses `PLAN_A` (~12 rooms, 24 lights).
 
 ## Findings
 1. **Per-frame allocation** in `floor3d-card.js:812`: new `THREE.Vector3` each frame.
@@ -54,7 +54,7 @@ See [floor3d-card.js](file:///C:/x/floor3d-card.js) and [three.js docs](https://
     for n in range(14)) + "\n\nFILES: none\nOPEN: none\n<img src=x onerror=alert(1)>"
 MSGS = {
     "s1": [(1, "claude", "Performance audit of a three.js Home Assistant card. READ: my-cards/floor3d.js. Report findings ranked by frame cost.", 500, "j1"),
-           (2, "peer", LONG, 260, "j1"), (3, "user", "창문 쪽 조명은 빼고 다시 봐줘", 90, "j9"),
+           (2, "peer", LONG, 260, "j1"), (3, "user", "Skip the window lights and check again", 90, "j9"),
            (4, "claude", "Re-check finding 2 with `autoUpdate=false`.", 40, "j2")],
     "s2": [(10, "claude", "Review cards.css for layout thrash.", 1200, "j3"), (11, "peer", "None found.\n\nFILES: none\nOPEN: none", 900, "j3")],
     "s3": [(20, "claude", "Write tests for store.py", 7200, "j4"), (21, "system", "error: RuntimeError: FreeUsageLimitError", 7000, "j4")],
@@ -85,8 +85,8 @@ STATUS = {
     "quota": {"gemini": {"5h": {"pct": 91, "reset": iso(4700)}, "weekly": {"pct": 24, "reset": iso(500000)}},
               "claude": {"5h": {"pct": 100, "reset": iso(17000)}, "weekly": {"pct": 42, "reset": iso(590000)}}},
     "limits": {"claude_code": {"read_at": T - 200, "windows": {
-        "5h": {"label": "5시간", "pct": 74, "reset": iso(2900)}, "weekly": {"label": "주간", "pct": 79, "reset": iso(450000)},
-        "weekly:Fable": {"label": "Fable 주간", "pct": 100, "reset": iso(450000)}}},
+        "5h": {"label": "5h", "pct": 74, "reset": iso(2900)}, "weekly": {"label": "Weekly", "pct": 79, "reset": iso(450000)},
+        "weekly:Fable": {"label": "Fable weekly", "pct": 100, "reset": iso(450000)}}},
         "opencode": {"requests": 12, "tokens": 181849, "limited_at": None}}}
 
 
@@ -121,14 +121,17 @@ SCRIPT = [
 ]
 
 
+STEP = float(os.environ.get("PREVIEW_STEP", "2"))  # seconds between scripted activity items (demo recording: 1.3)
+
+
 def activity(jid, after):
     if jid != "j2":
         items = [{"seq": 1, "ts": T - 300, "kind": "tool", "tool_id": "x", "title": "Read store.py", "tool_kind": "read",
                   "status": "completed", "paths": ["store.py"], "command": ""}]
         return {"job_id": jid, "status": "done", "started": T - 400, "items": [i for i in items if i["seq"] > after], "last_seq": 1}
-    n = min(len(SCRIPT), int((time.time() - ACT_START) / 2) + 1)
-    items = [{"seq": i + 1, "ts": ACT_START + i * 2, "kind": k, **d} for i, (k, d) in enumerate(SCRIPT[:n])]
-    return {"job_id": jid, "status": "running", "started": T - 80, "items": [i for i in items if i["seq"] > after],
+    n = min(len(SCRIPT), int((time.time() - ACT_START) / STEP) + 1)
+    items = [{"seq": i + 1, "ts": ACT_START + i * STEP, "kind": k, **d} for i, (k, d) in enumerate(SCRIPT[:n])]
+    return {"job_id": jid, "status": "running", "started": ACT_START - 20, "items": [i for i in items if i["seq"] > after],
             "last_seq": n}
 
 
@@ -145,14 +148,17 @@ class H(BaseHTTPRequestHandler):
         self.wfile.write(b)
 
     def do_GET(self):
-        global EMPTY
+        global EMPTY, ACT_START
         r, _, q = self.path.partition("?")
+        if r == "/__reset":  # demo recording: restart the scripted activity from the first item
+            ACT_START = time.time()
+            return self.out({"ok": True})
         if r == "/":
             EMPTY = "empty" in q
             page = PAGE.read_bytes()
-            mark = b'else TOKEN = store.get("token", "");'
+            mark = b'  TOKEN = store.get("token", "");'
             assert mark in page
-            return self.out(page.replace(mark, b'else TOKEN = "preview";'), "text/html")
+            return self.out(page.replace(mark, b'  TOKEN = "preview";'), "text/html")
         if r == "/api/status":
             if EMPTY:
                 return self.out({"version": "0.1.0", "sessions": [], "running": [], "recent_jobs": [], "locks": [], "quota": {}, "limits": {}})
@@ -174,9 +180,10 @@ class H(BaseHTTPRequestHandler):
         if r.endswith("/activity"):
             return self.out(activity(r.split("/")[3], int((q.split("after=")[-1] if "after=" in q else "0") or 0)))
         if r == "/api/config":
-            return self.out(settings.describe())
+            # Never show the real profile path (it contains the OS user name) in screenshots or recordings.
+            return self.out({**settings.describe(), "path": "~/.agent-relay/policy.json"})
         return self.out({"pending_changes": [] if EMPTY else [
-            {"kind": "new_model", "detail": "gemini-4.1-neon-high 추가", "ts": T - 4000}]})
+            {"kind": "new_model", "detail": "new model available: gemini-4.1-neon-high", "ts": T - 4000}]})
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")

@@ -43,11 +43,11 @@ def parse_usage(text: str, now: dt.datetime | None = None) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for kind, scope, used, reset in LINE_RE.findall(text or ""):
         if kind == "session":
-            key, label = "5h", "5시간"
+            key, label = "5h", "5h"
         elif scope in ("", "all models"):
-            key, label = "weekly", "주간"
+            key, label = "weekly", "Weekly"
         else:
-            key, label = f"weekly:{scope}", f"{scope} 주간"
+            key, label = f"weekly:{scope}", f"{scope} weekly"
         out[key] = {"label": label, "pct": round(100 - float(used), 1), "reset": parse_reset(reset, now)}
     return out
 

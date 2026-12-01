@@ -19,9 +19,9 @@ _paths: dict[str, pathlib.Path] = {}
 def project_of(cwd: str | None) -> dict[str, str]:
     """Group key and name. Anything under RELAY_PROJECTS_ROOT/<folder> (default ~/Downloads) belongs to that folder."""
     if not cwd:
-        return {"key": "", "name": "폴더 없음"}
+        return {"key": "", "name": "No folder"}
     if SCRATCH_RE.search(cwd):
-        return {"key": "scratch", "name": "임시 작업 폴더"}
+        return {"key": "scratch", "name": "Scratch folder"}
     p = pathlib.Path(cwd)
     try:
         parts = p.relative_to(DOWNLOADS).parts

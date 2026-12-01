@@ -7,3 +7,4 @@ HANDOFF.md
 relay/slack.py
 tests/test_slack.py
 .claude/
+docs/demo/out/

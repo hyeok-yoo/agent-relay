@@ -2,6 +2,8 @@
 
 **Your delegated agents switch to new models when they ship, without anyone editing a config.**
 
+![agent-relay dashboard: live peer activity, delegation savings, and Claude re-routing to a new model (sample data)](docs/demo/demo.gif)
+
 agent-relay lets Claude Code hand work to Antigravity (`agy`) and OpenCode. It also keeps track of which models those tools offer and decides when to use them. A background collector notices new, removed or re-scored models at zero token cost. At the next session start the lead Claude reviews the change against public benchmark scores and its own record of how each model actually did, and re-routes each level to the better model if one exists. It then tells you in one line what changed.
 
 Most delegation tools hard-code model names, so they go stale the week a new model lands. Here the only thing Claude picks is a *level* (`light` / `std` / `deep`). Which model serves each level is data that gets updated on its own.
@@ -118,7 +120,9 @@ agent-relay is an independent project, not affiliated with or endorsed by Google
 
 ## Status
 
-Built for daily use on one machine. Some UI strings are Korean. Issues are welcome.
+Built for daily use on one machine. The dashboard is in English or Korean (it follows your browser; toggle in the header). Issues are welcome.
+
+The demo above uses sample data from `tests/preview_dashboard.py`; `docs/demo/record.mjs` re-records it.
 
 ## License
 

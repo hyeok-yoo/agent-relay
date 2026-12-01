@@ -7,7 +7,7 @@ import pathlib
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-PAGE = pathlib.Path(__file__).resolve().parent.parent / "relay" / "dashboard.html"
+PAGE = pathlib.Path(__file__).resolve().parent.parent / "polycrew" / "dashboard.html"
 T = time.time()
 EMPTY = False
 
@@ -21,8 +21,8 @@ def sess(i, peer, label, project, title, ago, status="idle", **k):
 SESS = [
     sess(1, "gemini", "perf-floor3d", "HA", "Dashboard dark mode and card performance", 40, "busy"),
     sess(2, "gemini", "perf-cards", "HA", "Dashboard dark mode and card performance", 900),
-    sess(3, "opencode", "unit-tests", "agent-relay", "Multi-agent task routing", 7000, model="deepseek-v4.1-flash-free"),
-    sess(4, "agy-claude", "design-second-opinion", "agent-relay", "Multi-agent task routing", 90000, model="claude-opus-5-5-high"),
+    sess(3, "opencode", "unit-tests", "polycrew", "Multi-agent task routing", 7000, model="deepseek-v4.1-flash-free"),
+    sess(4, "agy-claude", "design-second-opinion", "polycrew", "Multi-agent task routing", 90000, model="claude-opus-5-5-high"),
     sess(5, "gemini", "logs", "image-pipeline", "", 180000),
     sess(6, "opencode", "old-docs", "HA", "Clean up last month's docs", 800000, "closed"),
 ]
@@ -72,7 +72,7 @@ JOBS = [job("j2", "s1", "gemini", "running", "review", ago=-20), job("j1", "s1",
         job("j3", "s2", "gemini", "done", "read", "fixed", 900),
         job("j4", "s3", "opencode", "error", "test", None, 7000, "FreeUsageLimitError"),
         job("j5", "s4", "agy-claude", "done", "plan", "redo", 90000), job("j6", "gone", "gemini", "done", "read", None, 200000)]
-LOCKS = [{"path_raw": "C:\\Users\\me\\Downloads\\agent-relay\\tests", "job_id": "j2", "owner": "opencode", "expires": T + 500}]
+LOCKS = [{"path_raw": "C:\\Users\\me\\Downloads\\polycrew\\tests", "job_id": "j2", "owner": "opencode", "expires": T + 500}]
 
 
 def iso(s):
@@ -100,9 +100,9 @@ SCORE = [score("gemini", "review", 6, 5, 4, 41200, 9800, 1900), score("gemini", 
 
 
 import os, sys, tempfile  # noqa: E401,E402
-os.environ.setdefault("RELAY_HOME", tempfile.mkdtemp(prefix="relay-preview-"))
+os.environ.setdefault("POLYCREW_HOME", tempfile.mkdtemp(prefix="polycrew-preview-"))
 sys.path.insert(0, str(PAGE.parent.parent))
-from relay import settings  # noqa: E402
+from polycrew import settings  # noqa: E402
 
 ACT_START = time.time()
 SCRIPT = [
@@ -181,17 +181,17 @@ class H(BaseHTTPRequestHandler):
             return self.out(activity(r.split("/")[3], int((q.split("after=")[-1] if "after=" in q else "0") or 0)))
         if r == "/api/config":
             # Never show the real profile path (it contains the OS user name) in screenshots or recordings.
-            return self.out({**settings.describe(), "path": "~/.agent-relay/policy.json"})
+            return self.out({**settings.describe(), "path": "~/.polycrew/policy.json"})
         if r == "/api/setup":  # sample first run; PREVIEW_SETUP=1 shows the setup screen
             return self.out({"done": not os.environ.get("PREVIEW_SETUP"), "agents": {"claude": True, "antigravity": True, "opencode": True},
                              "peers": {"enabled": ["gemini", "agy-claude", "opencode", "claude"], "available": {"gemini": True, "claude": True, "opencode": True, "agy-claude": True}},
                              "instruction_files": {"claude": {"path": "~/.claude/CLAUDE.md", "exists": True, "chars": 4210},
                                                    "antigravity": {"path": "~/.gemini/.../rules.md", "exists": False, "chars": None},
                                                    "opencode": {"path": "~/.config/opencode/AGENTS.md", "exists": False, "chars": None}},
-                             "shared_source_exists": False, "memory_dir_default": "~/.agent-relay/shared/memory",
+                             "shared_source_exists": False, "memory_dir_default": "~/.polycrew/shared/memory",
                              "sharing": {"instructions": False, "instruction_targets": [], "memory": False, "memory_dir": "", "history": False}})
         if r == "/api/sync":  # sample state, home-relative paths only
-            return self.out({"enabled": True, "source": "~/.agent-relay/shared/instructions.md", "conflict": None, "held": None,
+            return self.out({"enabled": True, "source": "~/.polycrew/shared/instructions.md", "conflict": None, "held": None,
                              "targets": [{"agent": "claude", "label": "Claude Code", "state": "in-sync"},
                                          {"agent": "antigravity", "label": "Antigravity", "state": "edited"},
                                          {"agent": "opencode", "label": "OpenCode", "state": "unmanaged"}]})

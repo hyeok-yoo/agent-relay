@@ -1,4 +1,4 @@
-"""OpenCode backend: one relay-owned `opencode serve` on localhost, sessions over its HTTP API.
+"""OpenCode backend: one polycrew-owned `opencode serve` on localhost, sessions over its HTTP API.
 
 The user watches the same sessions with `opencode attach http://127.0.0.1:<port>` (TUI) or the web UI.
 Safety comes from per-session permission rules sent at creation (last matching rule wins):
@@ -25,7 +25,7 @@ from typing import Any, Callable
 
 from .util import data_dir, peer_env, protected_paths, user_env, write_private
 
-OC_PORT = int(os.environ.get("RELAY_OPENCODE_PORT", "47812") or 47812)
+OC_PORT = int(os.environ.get("POLYCREW_OPENCODE_PORT", "47812") or 47812)
 
 READ_COMMANDS = ["git status*", "git log*", "git diff*", "git show*", "git blame*", "git ls-files*", "ls*", "dir*",
                  "cat *", "type *", "head *", "tail *", "wc *", "rg *", "grep *", "findstr *", "Get-Content *",
@@ -155,7 +155,7 @@ class OpenCodeBackend:
         self._http("DELETE", f"/session/{sid}", directory=cwd, timeout=15)
 
     def session_mode(self, sid: str, cwd: str) -> str | None:
-        """Mode a relay session was created with (from its title tag), or None if it is gone."""
+        """Mode a polycrew session was created with (from its title tag), or None if it is gone."""
         try:
             info = self._http("GET", f"/session/{sid}", directory=cwd, timeout=10) or {}
         except Exception:
@@ -217,7 +217,7 @@ class OpenCodeBackend:
             return  # activity is best effort; the job itself does not depend on it
 
     def run(self, remote_id: str | None, cwd: str, model: str, variant: str, prompt: str, watch: Any,
-            mode: str = "ro", scope: list[str] | None = None, title: str = "relay",
+            mode: str = "ro", scope: list[str] | None = None, title: str = "polycrew",
             on_event: Callable[[str, dict[str, Any]], None] | None = None) -> dict[str, Any]:
         self.ensure_server()
         # Permission rules are fixed per session: reuse a session only when it was created for this same mode,

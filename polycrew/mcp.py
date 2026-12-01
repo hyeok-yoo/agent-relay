@@ -1,4 +1,4 @@
-"""MCP stdio server for the lead agent (Claude Code or Antigravity, set by `relay mcp --lead`). Thin daemon client."""
+"""MCP stdio server for the lead agent (Claude Code or Antigravity, set by `polycrew mcp --lead`). Thin daemon client."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from typing import Any
 
 from . import __version__
 from .daemon import api, ensure_daemon
-from .engine import RelayError
+from .engine import PolycrewError
 from .policy import LEAD_NAME, LEAD_OWN, load_policy
 from .util import HAS_SLACK, entry_cmd
 
@@ -23,7 +23,7 @@ ASK_TEMPLATE = (
     "pull roughly 30k+ tokens of local files/logs/docs into your own context, (2) an independent view of a LARGE "
     "plan or diff is genuinely needed (never for small changes), or (3) your own quota is nearly exhausted. If unsure, "
     "do it yourself. Antigravity peers (gemini, agy-claude) share a daily job cap and run one at a time: put everything "
-    "into ONE prompt and reuse the same label instead of sending several small jobs. Do NOT delegate because another model seems smarter; route by this table and by relay_status' "
+    "into ONE prompt and reuse the same label instead of sending several small jobs. Do NOT delegate because another model seems smarter; route by this table and by crew_status' "
     "scorecard.\n"
     "{peers}"
     "Keep for yourself: design decisions, work needing this conversation's context, final review, secrets/NDA, "
@@ -51,14 +51,14 @@ def offered(pol: dict[str, Any], lead: str) -> list[str]:
 
 
 def peer_lines(pol: dict[str, Any], lead: str = "claude") -> str:
-    """Peer table built from the live policy, so model changes accepted via relay_registry show up without edits."""
+    """Peer table built from the live policy, so model changes accepted via crew_registry show up without edits."""
     oc = pol.get("opencode") or {}
     deep_oc = ", ".join((oc.get("level_models") or {}).get("deep") or []) or "same chain"
     gates = pol.get("gates") or {}
     c = pol.get("claude") or {}
-    agy_claude = (f"EMERGENCY ONLY when your own Claude quota is nearly gone; relay refuses unless that pool has "
+    agy_claude = (f"EMERGENCY ONLY when your own Claude quota is nearly gone; polycrew refuses unless that pool has "
                   f">={gates.get('agy_claude_min_weekly_pct', 50)}% weekly left.") if lead == "claude" else (
-        "a Claude-family second opinion on your own Antigravity quota (same pool as you); relay refuses below "
+        "a Claude-family second opinion on your own Antigravity quota (same pool as you); polycrew refuses below "
         f"{gates.get('agy_claude_min_weekly_pct', 50)}% weekly left.")
     lines = {
         "gemini": (f"peer=gemini (Antigravity; {_models(pol, 'gemini')}; long context, web): read/summarize big files, "
@@ -96,7 +96,7 @@ def ask_tool() -> dict[str, Any]:
 
 
 TOOLS: list[dict[str, Any]] = [
-    {"name": "relay_ask", "description": "", "inputSchema": {"type": "object", "properties": {
+    {"name": "crew_ask", "description": "", "inputSchema": {"type": "object", "properties": {
         "peer": {"type": "string", "enum": ["gemini", "claude", "opencode", "agy-claude"]},
         "prompt": {"type": "string"},
         "cwd": {"type": "string", "description": "Absolute workspace path."},
@@ -109,36 +109,36 @@ TOOLS: list[dict[str, Any]] = [
         "fresh": {"type": "boolean", "default": False, "description": "Start a new conversation for this label."},
         "model": {"type": "string", "description": "Explicit model id override (rare)."},
     }, "required": ["peer", "prompt", "cwd"]}},
-    {"name": "relay_wait", "description": "Get a job's result, blocking up to `wait` seconds.",
+    {"name": "crew_wait", "description": "Get a job's result, blocking up to `wait` seconds.",
      "inputSchema": {"type": "object", "properties": {"job_id": {"type": "string"}, "wait": {"type": "integer", "default": 300}},
                      "required": ["job_id"]}},
-    {"name": "relay_rate", "description": (
+    {"name": "crew_rate", "description": (
         "Record how a delegated result held up after you checked it: ok (used as-is), fixed (needed your edits), "
         "redo (unusable). Feeds the per-model scorecard that routing decisions must rely on. Costs ~nothing; always do it."),
      "inputSchema": {"type": "object", "properties": {"job_id": {"type": "string"},
                                                       "outcome": {"type": "string", "enum": ["ok", "fixed", "redo"]},
                                                       "note": {"type": "string"}}, "required": ["job_id", "outcome"]}},
-    {"name": "relay_status", "description": (
+    {"name": "crew_status", "description": (
         "Quota left (Antigravity Gemini/Claude pools), running jobs, conversations, locks, pending model changes, and "
         "the scorecard. Scorecard per peer/model/category: acceptance (ok/fixed/redo) and ESTIMATED lead-quota "
         "savings (avg_avoided = tokens you did not have to read, avg_cost = your cost of delegating, net_total = "
         "sum after rework over RATED jobs only, net_unrated = unproven rest; negative means delegating that kind of task wasted your quota - stop doing it)."),
      "inputSchema": {"type": "object", "properties": {"refresh_quota": {"type": "boolean", "default": False}}}},
-    {"name": "relay_approve", "description": (
+    {"name": "crew_approve", "description": (
         "INTERNAL permission-prompt handler for phone (Slack) sessions, wired via --permission-prompt-tool. "
         "Never call this yourself."),
      "inputSchema": {"type": "object", "properties": {"tool_name": {"type": "string"}, "input": {"type": "object"},
                                                       "tool_use_id": {"type": "string"}}, "required": ["tool_name", "input"]}},
-    {"name": "relay_config", "description": (
-        "Read or change agent-relay settings (quota gates, daily caps, timeouts, model per level, safety). "
+    {"name": "crew_config", "description": (
+        "Read or change polycrew settings (quota gates, daily caps, timeouts, model per level, safety). "
         "action=get lists every setting with its current value, default and meaning; set changes one (validated); "
-        "reset restores the default. Change settings only when the user asks or after relay_registry shows a better "
+        "reset restores the default. Change settings only when the user asks or after crew_registry shows a better "
         "model; say what you changed and why. sharing.*, security.*, peers.*, opencode.byok_providers, opencode.blocked_substrings and retention.delete_days are the user's to change: you cannot set them."),
      "inputSchema": {"type": "object", "properties": {
          "action": {"type": "string", "enum": ["get", "set", "reset"], "default": "get"},
          "key": {"type": "string", "description": "Dotted key, e.g. gates.gemini_min_5h_pct or gemini.std."},
          "value": {"description": "New value for set (number, bool, string, or array for list settings)."}}}},
-    {"name": "relay_sync", "description": (
+    {"name": "crew_sync", "description": (
         "Shared instructions across agents (Claude Code, Antigravity, OpenCode). action=status shows each agent's "
         "file state (in-sync / edited / stale / conflict); sync carries the one edited side to the others; "
         "use=<source|agent> resolves a conflict by keeping that side. Put agent-specific text in "
@@ -149,7 +149,7 @@ TOOLS: list[dict[str, Any]] = [
          "adopt": {"type": "array", "items": {"type": "string", "enum": ["claude", "antigravity", "opencode"]},
                    "description": "Take over these agents' existing unmanaged files (backed up first). Only when the user agrees."},
          "dry_run": {"type": "boolean", "default": False}}}},
-    {"name": "relay_memory", "description": (
+    {"name": "crew_memory", "description": (
         "Shared memory with your other agents: one note per topic. list = index; read name -> body + sha; "
         "search query; write name body [description] [agents] (pass sha from read to update an existing note; "
         "a changed sha means another agent edited it: read again and merge); delete name sha (goes to trash). "
@@ -161,7 +161,7 @@ TOOLS: list[dict[str, Any]] = [
          "agents": {"type": "array", "items": {"type": "string", "enum": ["claude", "antigravity", "opencode"]},
                     "description": "Limit who sees the note; omit for all."},
          "sha": {"type": "string"}}}},
-    {"name": "relay_history", "description": (
+    {"name": "crew_history", "description": (
         "Your conversations with the OTHER agent (Claude Code or Antigravity). recent = latest ones in this "
         "project (pass cwd); read source id [last] = the last exchanges of one conversation; search query. Use it "
         "when the user refers to work done in the other agent or you continue the same project."),
@@ -170,7 +170,7 @@ TOOLS: list[dict[str, Any]] = [
          "source": {"type": "string", "enum": ["claude", "antigravity"], "description": "Default: the other agent."},
          "id": {"type": "string"}, "query": {"type": "string"}, "cwd": {"type": "string"},
          "last": {"type": "integer", "default": 6}}}},
-    {"name": "relay_registry", "description": "Model registry and detected changes (new/removed models, free-model churn, score moves). Use mark_reviewed=true after reviewing.",
+    {"name": "crew_registry", "description": "Model registry and detected changes (new/removed models, free-model churn, score moves). Use mark_reviewed=true after reviewing.",
      "inputSchema": {"type": "object", "properties": {"mark_reviewed": {"type": "boolean", "default": False}}}},
 ]
 
@@ -189,7 +189,7 @@ def _compact_status(s: dict[str, Any], score: list[dict[str, Any]]) -> dict[str,
 def memory_tool(a: dict[str, Any], lead: str) -> Any:
     from . import memory
     if not memory.config()["enabled"]:
-        raise RelayError("shared memory is off (setting sharing.memory); the user turns it on")
+        raise PolycrewError("shared memory is off (setting sharing.memory); the user turns it on")
     act = a.get("action") or "list"
     try:
         if act == "list":
@@ -204,14 +204,14 @@ def memory_tool(a: dict[str, Any], lead: str) -> Any:
         if act == "delete":
             return memory.delete(str(a.get("name") or ""), lead, str(a.get("sha") or ""))
     except memory.MemoryError_ as exc:
-        raise RelayError(str(exc)) from None
-    raise RelayError(f"unknown action {act}")
+        raise PolycrewError(str(exc)) from None
+    raise PolycrewError(f"unknown action {act}")
 
 
 def history_tool(a: dict[str, Any], lead: str) -> Any:
     from . import history
     if not (load_policy().get("sharing") or {}).get("history"):
-        raise RelayError("conversation sharing is off (setting sharing.history); the user turns it on")
+        raise PolycrewError("conversation sharing is off (setting sharing.history); the user turns it on")
     src = str(a.get("source") or ("antigravity" if lead == "claude" else "claude"))
     act = a.get("action") or "recent"
     try:
@@ -222,52 +222,52 @@ def history_tool(a: dict[str, Any], lead: str) -> Any:
         if act == "search":
             return history.search(str(a.get("query") or ""), src, a.get("cwd") or None)
     except ValueError as exc:
-        raise RelayError(str(exc)) from None
-    raise RelayError(f"unknown action {act}")
+        raise PolycrewError(str(exc)) from None
+    raise PolycrewError(f"unknown action {act}")
 
 
 def call_tool(name: str, a: dict[str, Any]) -> Any:
-    if os.environ.get("RELAY_ACTIVE") == "1":
-        raise RelayError("nested delegation is not allowed (this agent is itself a relay sub-agent)")
-    if name == "relay_memory":
+    if os.environ.get("POLYCREW_ACTIVE") == "1":
+        raise PolycrewError("nested delegation is not allowed (this agent is itself a polycrew sub-agent)")
+    if name == "crew_memory":
         return memory_tool(a, LEAD)
-    if name == "relay_history":
+    if name == "crew_history":
         return history_tool(a, LEAD)
-    if name == "relay_sync":
+    if name == "crew_sync":
         from . import sync
         if (a.get("action") or "status") == "status":
             return sync.status()
         return sync.sync(use=a.get("use"), adopt=a.get("adopt"), dry_run=bool(a.get("dry_run")))
     ensure_daemon()
-    if name == "relay_ask":
+    if name == "crew_ask":
         a = dict(a)
-        a["claude_session"] = os.environ.get("CLAUDE_CODE_SESSION_ID") or os.environ.get("RELAY_LEAD_SESSION") or ""
+        a["claude_session"] = os.environ.get("CLAUDE_CODE_SESSION_ID") or os.environ.get("POLYCREW_LEAD_SESSION") or ""
         a["lead"] = LEAD
         wait = int(a.get("wait") if a.get("wait") is not None else 300)
         a["wait"] = wait
         return api("POST", "/api/ask", a, timeout=wait + 60)
-    if name == "relay_wait":
+    if name == "crew_wait":
         w = int(a.get("wait") or 300)
         from urllib.parse import quote
         return api("GET", f"/api/job/{quote(str(a['job_id']), safe='')}?wait={w}", timeout=w + 30)
-    if name == "relay_rate":
+    if name == "crew_rate":
         return api("POST", "/api/rate", a)
-    if name == "relay_approve":
+    if name == "crew_approve":
         sid = os.environ.get("CLAUDE_CODE_SESSION_ID") or ""
         return api("POST", "/api/approval", {"claude_session": sid, "tool_name": a.get("tool_name"),
                                              "input": a.get("input") or {}, "timeout": 600}, timeout=660)
-    if name == "relay_status":
+    if name == "crew_status":
         if a.get("refresh_quota"):
             api("POST", "/api/quota/refresh", {}, timeout=120)
         return _compact_status(api("GET", "/api/status"), api("GET", "/api/scorecard"))
-    if name == "relay_config":
+    if name == "crew_config":
         act = a.get("action") or "get"
         if act == "get":
             from . import settings
             return settings.as_text()
         return api("POST", "/api/config" + ("/reset" if act == "reset" else ""),
                    {"key": a.get("key"), "value": a.get("value"), "by": "agent"})
-    if name == "relay_registry":
+    if name == "crew_registry":
         reg = api("GET", "/api/registry")
         if a.get("mark_reviewed"):
             api("POST", "/api/changes/reviewed", {})
@@ -288,10 +288,10 @@ def call_tool(name: str, a: dict[str, Any]) -> Any:
                     "Move a routing slot to a new model only if it is available above, is at least as strong on the public "
                     "scores (or is the same family's successor), and the scorecard gives no reason to doubt it. Keep effort "
                     "suffixes consistent with the slot (light=low effort of a big model, std=high, deep=highest). Apply with "
-                    "relay_config action=set key=<slot> value=<model id>; for OpenCode edit opencode.models order. Never "
-                    "add a free model that may train on input unless the user agreed. Then call relay_registry "
+                    "crew_config action=set key=<slot> value=<model id>; for OpenCode edit opencode.models order. Never "
+                    "add a free model that may train on input unless the user agreed. Then call crew_registry "
                     "mark_reviewed=true and tell the user in one line what you changed and why (or that nothing changed).")}
-    raise RelayError(f"unknown tool {name}")
+    raise PolycrewError(f"unknown tool {name}")
 
 
 def _send(obj: dict[str, Any]) -> None:
@@ -319,19 +319,19 @@ def serve(lead: str = "claude") -> int:
                 _send({"jsonrpc": "2.0", "id": rid, "result": {
                     "protocolVersion": v if v in VERSIONS else "2025-06-18",
                     "capabilities": {"tools": {"listChanged": False}},
-                    "serverInfo": {"name": "agent-relay", "version": __version__}}})
+                    "serverInfo": {"name": "polycrew", "version": __version__}}})
             elif method == "ping":
                 _send({"jsonrpc": "2.0", "id": rid, "result": {}})
             elif method == "tools/list":
-                _send({"jsonrpc": "2.0", "id": rid, "result": {"tools": [ask_tool(), *(t for t in TOOLS[1:] if HAS_SLACK or t["name"] != "relay_approve")]}})
+                _send({"jsonrpc": "2.0", "id": rid, "result": {"tools": [ask_tool(), *(t for t in TOOLS[1:] if HAS_SLACK or t["name"] != "crew_approve")]}})
             elif method == "tools/call":
                 try:
                     out = call_tool(str(params.get("name")), params.get("arguments") or {})
                     text, err = json.dumps(out, ensure_ascii=False, indent=1), False
-                except RelayError as exc:
-                    text, err = f"relay error: {exc}", True
+                except PolycrewError as exc:
+                    text, err = f"polycrew error: {exc}", True
                 except Exception as exc:  # noqa: BLE001
-                    text, err = f"relay internal error: {type(exc).__name__}: {exc}", True
+                    text, err = f"polycrew internal error: {type(exc).__name__}: {exc}", True
                 _send({"jsonrpc": "2.0", "id": rid, "result": {"content": [{"type": "text", "text": text}], "isError": err}})
             else:
                 _send({"jsonrpc": "2.0", "id": rid, "error": {"code": -32601, "message": f"unknown method {method}"}})

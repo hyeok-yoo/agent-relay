@@ -9,10 +9,10 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-os.environ.setdefault("RELAY_HOME", tempfile.mkdtemp(prefix="relay-test-"))
+os.environ.setdefault("POLYCREW_HOME", tempfile.mkdtemp(prefix="polycrew-test-"))
 
-from relay import opencode, policy, settings, util  # noqa: E402
-from relay.engine import Engine, RelayError  # noqa: E402
+from polycrew import opencode, policy, settings, util  # noqa: E402
+from polycrew.engine import Engine, PolycrewError  # noqa: E402
 
 
 def agy(name, args):
@@ -22,10 +22,10 @@ def agy(name, args):
 class GuardHardeningTest(unittest.TestCase):
     def setUp(self):
         self.ws = tempfile.mkdtemp()
-        os.environ.update({"RELAY_ACTIVE": "1", "RELAY_MODE": "ro"})
+        os.environ.update({"POLYCREW_ACTIVE": "1", "POLYCREW_MODE": "ro"})
 
     def tearDown(self):
-        for k in ("RELAY_ACTIVE", "RELAY_MODE", "RELAY_SCOPE"):
+        for k in ("POLYCREW_ACTIVE", "POLYCREW_MODE", "POLYCREW_SCOPE"):
             os.environ.pop(k, None)
 
     def test_readonly_rejects_code_execution_and_writes(self):
@@ -58,7 +58,7 @@ class GuardHardeningTest(unittest.TestCase):
         self.assertFalse(ok)
 
     def test_rw_write_without_path_is_denied(self):
-        os.environ.update({"RELAY_MODE": "rw", "RELAY_SCOPE": self.ws})
+        os.environ.update({"POLYCREW_MODE": "rw", "POLYCREW_SCOPE": self.ws})
         ok, _ = policy.check(agy("multi_replace", {"Edits": [{"x": 1}]}), "agy")
         self.assertFalse(ok)
 
@@ -132,7 +132,7 @@ class WatchAndScopeTest(unittest.TestCase):
         e = Engine()
         ws = tempfile.mkdtemp()
         for bad in ("..", "C:\\" if os.name == "nt" else "/", "a" + os.pathsep + ".."):
-            with self.assertRaises(RelayError):
+            with self.assertRaises(PolycrewError):
                 e.submit({"peer": "opencode", "prompt": "x", "cwd": ws, "edit": True, "scope": [bad]})
 
     def test_activity_merges_chunks(self):

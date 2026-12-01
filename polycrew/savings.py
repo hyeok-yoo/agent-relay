@@ -31,7 +31,7 @@ def est_tokens(text: str) -> int:
 
 
 def cost(written: str, delivered: str) -> int:
-    """Claude-side cost: only what Claude wrote (relay's own header/notes are free) plus what it read back."""
+    """Claude-side cost: only what Claude wrote (polycrew's own header/notes are free) plus what it read back."""
     return est_tokens(written) * OUTPUT_WEIGHT + est_tokens(delivered) + CALL_OVERHEAD
 
 

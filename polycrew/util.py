@@ -31,7 +31,7 @@ def user_env(name: str) -> str:
         return ""
 
 
-ENTRY = pathlib.Path(__file__).resolve().parent.parent / "relay_entry.py"
+ENTRY = pathlib.Path(__file__).resolve().parent.parent / "polycrew_entry.py"
 HAS_SLACK = pathlib.Path(__file__).with_name("slack.py").exists()  # private add-on, not in the public repo
 
 
@@ -115,8 +115,14 @@ class Watch:
 
 
 def data_dir() -> pathlib.Path:
-    override = os.environ.get("RELAY_HOME", "").strip()
-    p = pathlib.Path(override).expanduser() if override else pathlib.Path.home() / ".agent-relay"
+    override = os.environ.get("POLYCREW_HOME", "").strip()
+    p = pathlib.Path(override).expanduser() if override else pathlib.Path.home() / ".polycrew"
+    legacy = pathlib.Path.home() / ".agent-relay"  # this project was called agent-relay before 0.2
+    if not override and not p.exists() and legacy.is_dir():
+        try:
+            os.replace(legacy, p)
+        except OSError:
+            return legacy  # in use by an old process; moved on the next start
     if not p.exists():
         p.mkdir(parents=True)
         try:
@@ -133,7 +139,7 @@ BASE_ENV = {
     "COMPUTERNAME", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "OS", "LANG", "LC_ALL", "LC_CTYPE", "TERM",
     "SHELL", "PYTHONIOENCODING", "PYTHONUTF8", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME",
     "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy", "SSL_CERT_FILE",
-    "NODE_EXTRA_CA_CERTS", "RELAY_HOME", "RELAY_PORT", "RELAY_PROJECTS_ROOT",
+    "NODE_EXTRA_CA_CERTS", "POLYCREW_HOME", "POLYCREW_PORT", "POLYCREW_PROJECTS_ROOT",
 }
 ENV_PREFIXES = ("ANTIGRAVITY_", "AGY_", "OPENCODE_")
 
@@ -152,7 +158,7 @@ def protected_paths(raw: bool = False) -> list[str]:
     from .policy import load_policy
     pol = load_policy()
     items = [str(i) for i in (pol.get("security") or {}).get("protected_paths") or []]
-    # Places relay itself knows hold agent configs or shared data, whatever the list says:
+    # Places polycrew itself knows hold agent configs or shared data, whatever the list says:
     items.append("~/.claude.json")  # Claude Code user config (MCP entries, tokens)
     if os.environ.get("CLAUDE_CONFIG_DIR"):
         items.append(os.environ["CLAUDE_CONFIG_DIR"])
@@ -162,7 +168,7 @@ def protected_paths(raw: bool = False) -> list[str]:
     items += [str(v) for v in (sharing.get("paths") or {}).values() if v]
     out = []
     for item in items:
-        p = os.path.abspath(os.path.expanduser(item.replace("{relay_home}", str(data_dir()))))
+        p = os.path.abspath(os.path.expanduser(item.replace("{polycrew_home}", str(data_dir())).replace("{relay_home}", str(data_dir()))))
         q = p if raw else norm_path(p)
         if q not in out:
             out.append(q)
@@ -170,12 +176,12 @@ def protected_paths(raw: bool = False) -> list[str]:
 
 
 def db_path() -> pathlib.Path:
-    return data_dir() / "relay.db"
+    return data_dir() / "polycrew.db"
 
 
 def port() -> int:
     try:
-        return int(os.environ.get("RELAY_PORT", "") or DEFAULT_PORT)
+        return int(os.environ.get("POLYCREW_PORT", "") or DEFAULT_PORT)
     except ValueError:
         return DEFAULT_PORT
 
@@ -297,7 +303,7 @@ def redact(text: str) -> str:
     try:
         tok = (data_dir() / "token").read_text(encoding="utf-8").strip()
         if tok:
-            out = out.replace(tok, "[RELAY_TOKEN_REDACTED]")
+            out = out.replace(tok, "[POLYCREW_TOKEN_REDACTED]")
     except OSError:
         pass
     for pat, repl in _REDACT:

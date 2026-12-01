@@ -8,11 +8,11 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-os.environ.setdefault("RELAY_HOME", tempfile.mkdtemp(prefix="relay-test-"))
+os.environ.setdefault("POLYCREW_HOME", tempfile.mkdtemp(prefix="polycrew-test-"))
 
-from relay import installer, policy  # noqa: E402
-from relay.store import Store  # noqa: E402
-from relay.util import lock_flag  # noqa: E402
+from polycrew import installer, policy  # noqa: E402
+from polycrew.store import Store  # noqa: E402
+from polycrew.util import lock_flag  # noqa: E402
 
 
 def bash():

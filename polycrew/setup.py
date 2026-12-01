@@ -1,6 +1,6 @@
-"""First-run setup: which peers relay may use and what each agent may see. Nothing is shared until the user says so.
+"""First-run setup: which peers polycrew may use and what each agent may see. Nothing is shared until the user says so.
 
-Used by the dashboard's setup screen (GET/POST /api/setup) and by `relay setup` in a terminal. Every change goes
+Used by the dashboard's setup screen (GET/POST /api/setup) and by `polycrew setup` in a terminal. Every change goes
 through settings.set_value as the user, so the same validation applies as anywhere else. A save is all or
 nothing: inputs are checked first, and on any failure the policy file and a newly created shared source are
 put back.
@@ -63,7 +63,7 @@ def state() -> dict[str, Any]:
         "sharing": {"instructions": bool(s.get("instructions")), "instruction_targets": s.get("instruction_targets") or [],
                     "memory": bool(s.get("memory")), "memory_dir": s.get("memory_dir") or "",
                     "history": bool(s.get("history"))},
-        "memory_dir_default": "~/.agent-relay/shared/memory",
+        "memory_dir_default": "~/.polycrew/shared/memory",
     }
 
 
@@ -148,7 +148,7 @@ def _apply(choice: dict[str, Any]) -> dict[str, Any]:
 
 DISCLOSE = {
     "instructions": "Each agent's provider then receives the shared file with every session (Claude Code's goes to "
-                    "Anthropic, Antigravity's to Google). Each file is backed up before relay first writes it.",
+                    "Anthropic, Antigravity's to Google). Each file is backed up before polycrew first writes it.",
     "memory": "Your lead agents can read and write the notes, and a list of note names and one-line descriptions is "
               "shown to them at every session start. Their providers' terms apply to what they read.",
     "history": "At session start each agent sees titles of your recent conversations with the other one in the same "
@@ -157,9 +157,9 @@ DISCLOSE = {
 
 
 def run_cli() -> int:
-    """`relay setup` in a terminal: the same questions as the dashboard screen."""
+    """`polycrew setup` in a terminal: the same questions as the dashboard screen."""
     st = state()
-    print("agent-relay setup. Nothing is shared until you say yes.\n")
+    print("polycrew setup. Nothing is shared until you say yes.\n")
     for a, ok in st["agents"].items():
         print(f"  {'found' if ok else 'not found':9}  {a}")
 
@@ -172,7 +172,7 @@ def run_cli() -> int:
                  "agy-claude": " (uses your Antigravity quota)", "gemini": " (uses your Antigravity quota)"}
         avail = [p for p, ok in st["peers"]["available"].items() if ok]
         print()
-        peers = [p for p in avail if ask(f"Let relay hand work to '{p}'{notes.get(p, '')}?", p in st["peers"]["enabled"])]
+        peers = [p for p in avail if ask(f"Let polycrew hand work to '{p}'{notes.get(p, '')}?", p in st["peers"]["enabled"])]
         choice: dict[str, Any] = {"peers": peers, "instructions": {"on": False}}
         present = [a for a in sync.AGENTS if st["agents"][a]]
         if len(present) >= 2 and ask(f"\nKeep one shared set of instructions across your agents?\n  {DISCLOSE['instructions']}\n "):
@@ -200,7 +200,7 @@ def run_cli() -> int:
             choice["memory"] = {"on": False}
         choice["history"] = {"on": ask(f"\nShare conversation history between your agents?\n  {DISCLOSE['history']}\n ")}
     except (EOFError, KeyboardInterrupt):
-        print("\nCancelled; nothing changed. You can also finish setup in the dashboard (relay dashboard).")
+        print("\nCancelled; nothing changed. You can also finish setup in the dashboard (polycrew dashboard).")
         return 1
     try:
         r = apply(choice)

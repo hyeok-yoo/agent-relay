@@ -10,9 +10,9 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-os.environ.setdefault("RELAY_HOME", tempfile.mkdtemp(prefix="relay-test-"))
+os.environ.setdefault("POLYCREW_HOME", tempfile.mkdtemp(prefix="polycrew-test-"))
 
-from relay import sync, util  # noqa: E402
+from polycrew import sync, util  # noqa: E402
 
 SRC = (
     "Shared intro line.\n"
@@ -30,7 +30,7 @@ SRC = (
 class SyncTest(unittest.TestCase):
     def setUp(self):
         self.tmp = pathlib.Path(tempfile.mkdtemp())
-        self.home = pathlib.Path(os.environ["RELAY_HOME"])
+        self.home = pathlib.Path(os.environ["POLYCREW_HOME"])
         self.paths = {
             "claude": self.tmp / "claude" / "CLAUDE.md",
             "antigravity": self.tmp / "agy" / "rules.md",
@@ -63,10 +63,10 @@ class SyncTest(unittest.TestCase):
         claude = sync.render(src, "claude")
         self.assertIn("X", claude)
         self.assertIn("<!-- only: claude -->X<!-- /only -->", claude)
-        self.assertNotIn("relay:hidden", claude)
+        self.assertNotIn("polycrew:hidden", claude)
 
         oc = sync.render(src, "opencode")
-        self.assertRegex(oc, r"<!-- relay:hidden 0 .*-->")
+        self.assertRegex(oc, r"<!-- polycrew:hidden 0 .*-->")
         self.assertNotIn("<!-- only: claude -->X<!-- /only -->", oc)
 
         agy = sync.render(src, "antigravity")
@@ -79,7 +79,7 @@ class SyncTest(unittest.TestCase):
 
     def test_unrender_appends_hidden_block_when_placeholder_deleted(self):
         rendered = sync.render(SRC, "opencode")
-        placeholder = re.search(r"<!-- relay:hidden 0 .*?-->\n", rendered).group(0)
+        placeholder = re.search(r"<!-- polycrew:hidden 0 .*?-->\n", rendered).group(0)
         edited = rendered.replace(placeholder, "")
         out = sync.unrender(edited, SRC, "opencode")
         self.assertIn("<!-- only: claude -->", out)
@@ -110,7 +110,7 @@ class SyncTest(unittest.TestCase):
             self.assertTrue(self.paths[agent].exists(), agent)
             self.assertIn("Shared intro line.", self.paths[agent].read_text(encoding="utf-8"))
 
-        self.assertEqual(list(self.paths["opencode"].parent.glob("*.relay-*")), [])  # nothing left next to it
+        self.assertEqual(list(self.paths["opencode"].parent.glob("*.polycrew-*")), [])  # nothing left next to it
         baks = list((sync.shared_dir() / "backups").glob("*-opencode.md"))
         self.assertEqual(len(baks), 1)
         self.assertIn("Pre-existing OpenCode file.", baks[0].read_text(encoding="utf-8"))

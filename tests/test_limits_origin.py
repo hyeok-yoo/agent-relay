@@ -10,9 +10,9 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-os.environ.setdefault("RELAY_HOME", tempfile.mkdtemp(prefix="relay-test-"))
+os.environ.setdefault("POLYCREW_HOME", tempfile.mkdtemp(prefix="polycrew-test-"))
 
-from relay import limits, origin  # noqa: E402
+from polycrew import limits, origin  # noqa: E402
 
 KST = dt.timezone(dt.timedelta(hours=9))
 SAMPLE = """You are currently using your subscription to power your Claude Code usage
@@ -49,7 +49,7 @@ class ClaudeUsageTest(unittest.TestCase):
         subprocess.run = lambda *a, **k: type("R", (), {"stdout": out})()
         try:
             from unittest import mock
-            with mock.patch("relay.limits.shutil.which", return_value="claude"):  # CI machines have no claude CLI
+            with mock.patch("polycrew.limits.shutil.which", return_value="claude"):  # CI machines have no claude CLI
                 r = limits.read_claude_usage()
         finally:
             subprocess.run = orig

@@ -2,7 +2,7 @@
 
 Used when another agent (e.g. Antigravity) leads and wants Claude's view or hands it work. The peer:
 - loads none of the user's Claude settings (`--setting-sources ""`): no personal hooks or plugins run;
-- gets relay's own guard as its only hook, unconditionally and failing closed, so scope and protected paths hold;
+- gets polycrew's own guard as its only hook, unconditionally and failing closed, so scope and protected paths hold;
 - has no MCP servers (no nested delegation) and only file tools: Read/Grep/Glob, plus Edit/Write in edit jobs;
 - inherits only the stripped peer environment (no API keys or tokens from the user's shell).
 Settings and the empty MCP config are passed as files, not inline JSON, so a `claude.cmd` wrapper on Windows
@@ -108,9 +108,9 @@ class ClaudeBackend:
         emit = on_event or (lambda k, d: None)
         env = peer_env()
         env.update({k: os.environ[k] for k in KEEP_ENV if os.environ.get(k)})
-        env.update({"RELAY_ACTIVE": "1", "PEER_BRIDGE_DEPTH": "1", "RELAY_MODE": mode})
+        env.update({"POLYCREW_ACTIVE": "1", "PEER_BRIDGE_DEPTH": "1", "POLYCREW_MODE": mode})
         if mode == "rw":
-            env.update({"RELAY_SCOPE": os.pathsep.join(abs_scope or [cwd]), "RELAY_TOUCH_LOG": touch})
+            env.update({"POLYCREW_SCOPE": os.pathsep.join(abs_scope or [cwd]), "POLYCREW_TOUCH_LOG": touch})
 
         tmp = data_dir() / "claude-peer"
         tmp.mkdir(exist_ok=True)

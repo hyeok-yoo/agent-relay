@@ -50,7 +50,7 @@ class AcpProcess:
         self.proc = subprocess.Popen([exe, "acp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log,
                                      cwd=str(data_dir()), env=env, bufsize=0, creationflags=flags)
         self.name = name
-        self.mode = env_extra.get("RELAY_MODE", "ro")
+        self.mode = env_extra.get("POLYCREW_MODE", "ro")
         self._wlock = threading.Lock()
         self._next = 0
         self._pending: dict[int, dict[str, Any]] = {}
@@ -130,7 +130,7 @@ class AcpProcess:
             outcome = {"outcome": "selected", "optionId": pick} if pick else {"outcome": "cancelled"}
             self._write({"jsonrpc": "2.0", "id": msg["id"], "result": {"outcome": outcome}})
         else:
-            self._write({"jsonrpc": "2.0", "id": msg["id"], "error": {"code": -32601, "message": f"{method} not supported by relay"}})
+            self._write({"jsonrpc": "2.0", "id": msg["id"], "error": {"code": -32601, "message": f"{method} not supported by polycrew"}})
 
     def request(self, method: str, params: dict[str, Any], timeout: float = 120, watch: Any = None) -> dict[str, Any]:
         self._next += 1
@@ -269,15 +269,15 @@ class AgyBackend:
     def ro(self) -> AcpProcess:
         with self._lock:
             if self._ro is None or not self._ro.alive():
-                self._ro = AcpProcess({"RELAY_ACTIVE": "1", "PEER_BRIDGE_DEPTH": "1", "RELAY_MODE": "ro"}, "ro")
+                self._ro = AcpProcess({"POLYCREW_ACTIVE": "1", "PEER_BRIDGE_DEPTH": "1", "POLYCREW_MODE": "ro"}, "ro")
             return self._ro
 
     def run(self, remote_id: str | None, cwd: str, model: str, prompt: str, watch: Any, mode: str = "ro",
             scope: list[str] | None = None, touch_log: str = "",
             on_event: Callable[[str, dict[str, Any]], None] | None = None) -> dict[str, Any]:
         if mode == "rw":
-            env = {"RELAY_ACTIVE": "1", "PEER_BRIDGE_DEPTH": "1", "RELAY_MODE": "rw", "RELAY_SCOPE": os.pathsep.join(scope or [cwd]),
-                   "RELAY_TOUCH_LOG": touch_log}
+            env = {"POLYCREW_ACTIVE": "1", "PEER_BRIDGE_DEPTH": "1", "POLYCREW_MODE": "rw", "POLYCREW_SCOPE": os.pathsep.join(scope or [cwd]),
+                   "POLYCREW_TOUCH_LOG": touch_log}
             proc = AcpProcess(env, f"rw-{int(time.time())}")
             try:
                 return self._turn(proc, remote_id, cwd, model, prompt, watch, "accept-edits", on_event)

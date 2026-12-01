@@ -9,7 +9,7 @@ import re
 from typing import Any
 
 PROJECTS = pathlib.Path.home() / ".claude" / "projects"
-DOWNLOADS = pathlib.Path(os.environ.get("RELAY_PROJECTS_ROOT", "").strip() or pathlib.Path.home() / "Downloads").expanduser()
+DOWNLOADS = pathlib.Path(os.environ.get("POLYCREW_PROJECTS_ROOT", "").strip() or pathlib.Path.home() / "Downloads").expanduser()
 SCRATCH_RE = re.compile(r"[\\/]temp[\\/]claude[\\/]", re.I)
 TAIL = 400_000
 _cache: dict[str, tuple[float, str]] = {}
@@ -17,7 +17,7 @@ _paths: dict[str, pathlib.Path] = {}
 
 
 def project_of(cwd: str | None) -> dict[str, str]:
-    """Group key and name. Anything under RELAY_PROJECTS_ROOT/<folder> (default ~/Downloads) belongs to that folder."""
+    """Group key and name. Anything under POLYCREW_PROJECTS_ROOT/<folder> (default ~/Downloads) belongs to that folder."""
     if not cwd:
         return {"key": "", "name": "No folder"}
     if SCRATCH_RE.search(cwd):

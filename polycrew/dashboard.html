@@ -407,7 +407,7 @@ dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24
 </div>
 <dialog id="cfg" aria-labelledby="cfgT">
   <div class="cfgh"><h2 id="cfgT">설정</h2><button class="btn icon quiet" id="cfgX" type="button" aria-label="닫기"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-  <p class="cfgn">Claude에게 '위임 설정 바꿔줘'라고 말해도 relay_config 도구로 같은 설정을 바꿉니다.</p>
+  <p class="cfgn">Claude에게 '위임 설정 바꿔줘'라고 말해도 crew_config 도구로 같은 설정을 바꿉니다.</p>
   <p class="cfgn mono" id="cfgPath"></p>
   <p class="cfgn"><button class="btn" id="cfgSetup" type="button">시작 설정 다시 하기</button></p>
   <div class="cfgb" id="cfgBody"></div>
@@ -428,8 +428,8 @@ dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   var store = {
-    get: function (k, d) { try { var v = localStorage.getItem("relay_" + k); return v == null ? d : v; } catch (e) { return d; } },
-    set: function (k, v) { try { localStorage.setItem("relay_" + k, v); } catch (e) {} }
+    get: function (k, d) { try { var v = localStorage.getItem("polycrew_" + k); return v == null ? d : v; } catch (e) { return d; } },
+    set: function (k, v) { try { localStorage.setItem("polycrew_" + k, v); } catch (e) {} }
   };
 
   // ---- i18n: Korean source strings are the keys; EN holds the English side. ?lang= wins, then saved choice, then browser language.
@@ -444,12 +444,12 @@ dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24
     "아직 지침 파일이 있는 에이전트가 없습니다. 어느 에이전트에서든 지침을 먼저 쓰면 여기서 고를 수 있습니다.": "None of your agents has an instruction file yet. Write instructions in any agent first, then pick it here.", "저장": "Save", "시작 설정 다시 하기": "Run setup again",
     "무엇을 어느 에이전트와 나눌지 고르세요. 고르기 전에는 아무것도 공유하지 않습니다. 나중에 설정에서 언제든 바꿀 수 있습니다.": "Choose what each agent may see. Nothing is shared until you choose, and you can change it any time in Settings.",
     "이 PC의 에이전트": "Agents on this computer", "Claude Code와 Antigravity 중 어느 쪽을 열든 그쪽이 지휘하고, 나머지가 피어가 됩니다.": "Whichever of Claude Code or Antigravity you open leads; the others become its peers.",
-    "relay가 일을 맡길 피어": "Peers relay may hand work to", "이 PC에서 찾지 못했습니다": "Not found on this computer",
+    "polycrew가 일을 맡길 피어": "Peers polycrew may hand work to", "이 PC에서 찾지 못했습니다": "Not found on this computer",
     "Antigravity의 Gemini: 큰 파일 읽기, 교차 리뷰": "Gemini in Antigravity: big reads, cross-review", "Claude Code: 독립 리뷰, 꼼꼼한 수정 (Claude 요금제 사용)": "Claude Code: independent review, careful fixes (uses your Claude plan)",
     "OpenCode 무료 모델: 명세가 분명한 잡일": "OpenCode free models: chores with a clear spec", "Antigravity 한도로 쓰는 Claude: 비상용": "Claude on your Antigravity quota: emergencies",
     "공유 (기본은 모두 꺼짐)": "Sharing (all off by default)", "지침 공유": "Share instructions", "메모리 공유": "Share memory", "대화 기록 공유": "Share conversation history",
-    "CLAUDE.md, Antigravity 규칙, OpenCode AGENTS.md를 하나로 맞춥니다. 어느 쪽을 고쳐도 나머지에 반영되고, 각 에이전트의 회사(Anthropic, Google 등)가 매 세션 이 지침을 받습니다. relay가 처음 쓰는 파일은 먼저 백업합니다.": "Keeps CLAUDE.md, Antigravity's rules and OpenCode's AGENTS.md as one. An edit in any of them reaches the others, and each agent's provider (Anthropic, Google, ...) receives these instructions every session. Files are backed up before relay first writes them.",
-    "맞출 에이전트:": "Agents:", "{0}의 지금 지침에서 시작 ({1}자)": "Start from {0}'s current instructions ({1} chars)", "공용 지침이 이미 있습니다. 그대로 이어 씁니다.": "A shared source already exists; relay keeps using it.",
+    "CLAUDE.md, Antigravity 규칙, OpenCode AGENTS.md를 하나로 맞춥니다. 어느 쪽을 고쳐도 나머지에 반영되고, 각 에이전트의 회사(Anthropic, Google 등)가 매 세션 이 지침을 받습니다. polycrew가 처음 쓰는 파일은 먼저 백업합니다.": "Keeps CLAUDE.md, Antigravity's rules and OpenCode's AGENTS.md as one. An edit in any of them reaches the others, and each agent's provider (Anthropic, Google, ...) receives these instructions every session. Files are backed up before polycrew first writes them.",
+    "맞출 에이전트:": "Agents:", "{0}의 지금 지침에서 시작 ({1}자)": "Start from {0}'s current instructions ({1} chars)", "공용 지침이 이미 있습니다. 그대로 이어 씁니다.": "A shared source already exists; polycrew keeps using it.",
     "OpenCode 무료 모델은 받은 내용을 보관할 수 있습니다. 지침에 사적인 내용이 있으면 OpenCode는 빼세요.": "Free OpenCode models may keep what they're sent. Leave OpenCode out if your instructions mention anything private.",
     "사용자와 프로젝트에 관한 메모를 한 폴더에 두고 지휘하는 에이전트들이 함께 읽고 씁니다. 메모 이름과 한 줄 설명은 매 세션 시작 때 자동으로 보이고, 읽은 내용에는 그 에이전트 회사의 약관이 적용됩니다.": "Notes about you and your projects live in one folder your lead agents read and write. Note names and one-line descriptions are shown to them at every session start; once an agent reads a note, its provider's terms apply.",
     "폴더:": "Folder:", "세션을 시작할 때 같은 프로젝트에서 다른 에이전트와 나눈 최근 대화 제목을 보여 주고, 요청하면 다른 에이전트와의 어떤 대화든 내용을 읽게 합니다.": "At session start, show recent conversation titles with the other agent in the same project, and let each agent read any of your conversations with the other on request.",
@@ -457,17 +457,17 @@ dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24
     "맞춰짐": "In sync", "수정됨(다음 동기화 때 반영)": "Edited (carried over on next sync)", "반영 대기": "Update pending", "파일 없음": "No file",
     "아직 관리 안 함": "Not managed yet", "꺼짐": "Off", "공용 지침 없음": "No shared source", "이쪽 유지": "Keep this one",
     "여러 곳에서 동시에 수정됐습니다. 유지할 쪽을 고르세요.": "Edited in more than one place. Pick the one to keep.",
-    "지금 맞추기": "Sync now", "공용 원본": "Shared source", "relay가 관리(백업 후)": "Let relay manage it (backs up first)",
+    "지금 맞추기": "Sync now", "공용 원본": "Shared source", "polycrew가 관리(백업 후)": "Let polycrew manage it (backs up first)",
     "한 곳에서 지침 대부분이 지워져 다른 에이전트에 옮기지 않았습니다. 의도한 거라면 그쪽을 유지하세요.": "Most of the instructions were deleted in one place, so the change wasn't copied. Keep that side if it was intended.", "지침 동기화 상태를 읽지 못했습니다": "Couldn't read sync state", "지침을 맞췄습니다": "Instructions synced",
-    "에이전트 상황판": "Agent Relay", "연결 중": "Connecting", "한도 새로고침": "Refresh limits", "설정": "Settings", "작업 현황": "Overview",
+    "에이전트 상황판": "Polycrew", "연결 중": "Connecting", "한도 새로고침": "Refresh limits", "설정": "Settings", "작업 현황": "Overview",
     "언어 전환": "Switch language", "대화방": "Rooms", "묶는 기준": "Group by", "프로젝트": "Project", "Claude 세션": "Claude session",
     "대화방 검색": "Search rooms", "검색": "Search", "대화 내용": "Conversation", "작업 과정": "Activity", "끼어들 내용": "Message",
     "보내기": "Send", "실행 중": "Running", "편집 잠금": "Edit locks", "위임 손익": "Delegation savings", "기간": "Period", "오늘": "Today",
     "7일": "7d", "30일": "30d", "전체": "All", "지정": "Custom", "시작일": "Start date", "종료일": "End date", "최근 작업": "Recent jobs",
     "모델 변경": "Model changes", "검토 완료": "Mark reviewed", "지금 확인": "Check now", "화면": "Views", "대화": "Thread", "현황": "Overview",
     "닫기": "Close", "취소": "Cancel",
-    "Claude에게 '위임 설정 바꿔줘'라고 말해도 relay_config 도구로 같은 설정을 바꿉니다.": "You can also ask Claude to change delegation settings. It uses the relay_config tool.",
-    "처음 한 번은 바탕화면의 '에이전트 상황판' 아이콘으로 여세요": "On first run, open this from the Agent Relay desktop icon",
+    "Claude에게 '위임 설정 바꿔줘'라고 말해도 crew_config 도구로 같은 설정을 바꿉니다.": "You can also ask Claude to change delegation settings. It uses the crew_config tool.",
+    "처음 한 번은 바탕화면의 '에이전트 상황판' 아이콘으로 여세요": "On first run, open this from the Polycrew desktop icon",
     "방금": "just now", "{0}분 전": "{0}m ago", "{0}시간 전": "{0}h ago", "{0}일 전": "{0}d ago",
     "{0}초": "{0}s", "{0}분 {1}초": "{0}m {1}s", "{0}시간 {1}분": "{0}h {1}m",
     "곧 초기화": "resets soon", "{0}분 뒤": "in {0}m", "{0}시간 뒤": "in {0}h", "{0}일 뒤": "in {0}d",
@@ -578,7 +578,7 @@ dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24
   if (!TOKEN) {
     var f = $("fatal"), c = document.createElement("code");
     f.style.display = "grid";
-    c.textContent = "__RELAY_ENTRY__ dashboard";
+    c.textContent = "__POLYCREW_ENTRY__ dashboard";
     f.append(T("처음 한 번은 바탕화면의 '에이전트 상황판' 아이콘으로 여세요"), c);
     return;
   }
@@ -644,7 +644,7 @@ dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24
   function route(peer, live) { return h("span", { class: "route " + peerClass(peer) + (live ? " live" : ""), "aria-hidden": "true" }, h("i")); }
 
   async function api(method, path, body) {
-    var opt = { method: method, cache: "no-store", headers: { "X-Relay-Token": TOKEN } };
+    var opt = { method: method, cache: "no-store", headers: { "X-Polycrew-Token": TOKEN } };
     if (method === "POST") { opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body || {}); }
     var r = await fetch(path, opt), data = null;
     try { data = await r.json(); } catch (e) {}
@@ -863,7 +863,7 @@ dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24
     if (j && num(j.avoided) != null && num(j.claude_cost) != null) a.push(T(j.outcome ? "위임 손익 추정 {0}" : "미평가, 손익 추정 최대 {0}", signed(j.outcome === "redo" ? -j.claude_cost : j.outcome === "fixed" ? Math.round(j.avoided * 0.5) - j.claude_cost : j.avoided - j.claude_cost)));
     return a;
   }
-  // The lead's own messages: Claude Code by default, Antigravity when it called relay (meta.lead).
+  // The lead's own messages: Claude Code by default, Antigravity when it called polycrew (meta.lead).
   function roomLead(s) {
     var list = (S.msgs && S.msgs[s.id]) || [];
     for (var i = list.length - 1; i >= 0; i--) if (list[i].role === "claude") return leadName(list[i]);
@@ -1247,7 +1247,7 @@ dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24
       var s = await api("GET", "/api/sync"), rows = (s.targets || []).map(function (t) {
         var pick = (s.conflict && s.conflict.indexOf(t.agent) >= 0) || (s.held && s.held.side === t.agent);
         var keep = pick ? h("button", { type: "button", class: "btn", text: T("이쪽 유지"), onclick: function () { runSync(t.agent); } })
-          : t.state === "unmanaged" ? h("button", { type: "button", class: "btn", text: T("relay가 관리(백업 후)"), onclick: function () { runSync(null, [t.agent]); } }) : null;
+          : t.state === "unmanaged" ? h("button", { type: "button", class: "btn", text: T("polycrew가 관리(백업 후)"), onclick: function () { runSync(null, [t.agent]); } }) : null;
         return h("div", { class: "syncr" }, h("span", { class: "ck", text: t.label }), h("span", { class: "cd", text: T(SYNC_LBL[t.state] || t.state) }), keep || h("span"));
       });
       var head = s.conflict ? h("p", { class: "cd", text: T("여러 곳에서 동시에 수정됐습니다. 유지할 쪽을 고르세요.") })
@@ -1305,9 +1305,9 @@ dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24
       h("h3", { text: T("이 PC의 에이전트") }),
       h("div", { class: "sagents" }, Object.keys(AG).map(function (a) { return h("span", { class: ag[a] ? "" : "no", text: (ag[a] ? "✓ " : "") + AG[a] }); })),
       h("p", { class: "cd", text: T("Claude Code와 Antigravity 중 어느 쪽을 열든 그쪽이 지휘하고, 나머지가 피어가 됩니다.") }),
-      h("h3", { text: T("relay가 일을 맡길 피어") }), peers,
+      h("h3", { text: T("polycrew가 일을 맡길 피어") }), peers,
       h("h3", { text: T("공유 (기본은 모두 꺼짐)") }),
-      sopt("ss-ins", sh.instructions, T("지침 공유"), T("CLAUDE.md, Antigravity 규칙, OpenCode AGENTS.md를 하나로 맞춥니다. 어느 쪽을 고쳐도 나머지에 반영되고, 각 에이전트의 회사(Anthropic, Google 등)가 매 세션 이 지침을 받습니다. relay가 처음 쓰는 파일은 먼저 백업합니다."),
+      sopt("ss-ins", sh.instructions, T("지침 공유"), T("CLAUDE.md, Antigravity 규칙, OpenCode AGENTS.md를 하나로 맞춥니다. 어느 쪽을 고쳐도 나머지에 반영되고, 각 에이전트의 회사(Anthropic, Google 등)가 매 세션 이 지침을 받습니다. polycrew가 처음 쓰는 파일은 먼저 백업합니다."),
         [tg, from, h("p", { class: "warn", text: T("OpenCode 무료 모델은 받은 내용을 보관할 수 있습니다. 지침에 사적인 내용이 있으면 OpenCode는 빼세요.") })]),
       sopt("ss-mem", sh.memory, T("메모리 공유"), T("사용자와 프로젝트에 관한 메모를 한 폴더에 두고 지휘하는 에이전트들이 함께 읽고 씁니다. 메모 이름과 한 줄 설명은 매 세션 시작 때 자동으로 보이고, 읽은 내용에는 그 에이전트 회사의 약관이 적용됩니다."),
         h("div", { class: "sub" }, T("폴더:"), dir)),

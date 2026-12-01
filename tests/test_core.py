@@ -9,10 +9,10 @@ from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-os.environ["RELAY_HOME"] = tempfile.mkdtemp(prefix="relay-test-")
+os.environ["POLYCREW_HOME"] = tempfile.mkdtemp(prefix="polycrew-test-")
 
-from relay import acp, opencode, policy  # noqa: E402
-from relay.store import Store  # noqa: E402
+from polycrew import acp, opencode, policy  # noqa: E402
+from polycrew.store import Store  # noqa: E402
 
 
 def agy_payload(name, args, artifact=""):
@@ -22,14 +22,14 @@ def agy_payload(name, args, artifact=""):
 class GuardTest(unittest.TestCase):
     def setUp(self):
         self.ws = tempfile.mkdtemp()
-        os.environ["RELAY_ACTIVE"] = "1"
+        os.environ["POLYCREW_ACTIVE"] = "1"
 
     def tearDown(self):
-        for k in ("RELAY_ACTIVE", "RELAY_MODE", "RELAY_SCOPE"):
+        for k in ("POLYCREW_ACTIVE", "POLYCREW_MODE", "POLYCREW_SCOPE"):
             os.environ.pop(k, None)
 
     def test_readonly_blocks_write_and_shell_write(self):
-        os.environ["RELAY_MODE"] = "ro"
+        os.environ["POLYCREW_MODE"] = "ro"
         ok, _ = policy.check(agy_payload("write_file", {"Path": os.path.join(self.ws, "a.txt")}), "agy")
         self.assertFalse(ok)
         ok, _ = policy.check(agy_payload("run_command", {"CommandLine": "echo hi > a.txt"}), "agy")
@@ -40,14 +40,14 @@ class GuardTest(unittest.TestCase):
         self.assertTrue(ok)
 
     def test_readonly_allows_own_artifact_dir(self):
-        os.environ["RELAY_MODE"] = "ro"
+        os.environ["POLYCREW_MODE"] = "ro"
         art = os.path.join(self.ws, "brain", "conv1")
         ok, _ = policy.check(agy_payload("write_file", {"Path": os.path.join(art, "plan.md")}, art), "agy")
         self.assertTrue(ok)
 
     def test_rw_scope(self):
-        os.environ["RELAY_MODE"] = "rw"
-        os.environ["RELAY_SCOPE"] = os.path.join(self.ws, "tests")
+        os.environ["POLYCREW_MODE"] = "rw"
+        os.environ["POLYCREW_SCOPE"] = os.path.join(self.ws, "tests")
         ok, _ = policy.check(agy_payload("write_file", {"Path": os.path.join(self.ws, "tests", "t.py")}), "agy")
         self.assertTrue(ok)
         ok, reason = policy.check(agy_payload("edit_file", {"Path": os.path.join(self.ws, "src", "a.py")}), "agy")
@@ -55,14 +55,14 @@ class GuardTest(unittest.TestCase):
         self.assertIn("outside scope", reason)
 
     def test_destructive_always_blocked(self):
-        os.environ["RELAY_MODE"] = "rw"
-        os.environ["RELAY_SCOPE"] = self.ws
+        os.environ["POLYCREW_MODE"] = "rw"
+        os.environ["POLYCREW_SCOPE"] = self.ws
         for cmd in ("git push origin main", "git commit -m x", "rm -rf build", "Remove-Item x -Recurse -Force"):
             ok, _ = policy.check(agy_payload("run_command", {"CommandLine": cmd}), "agy")
             self.assertFalse(ok, cmd)
 
     def test_interactive_lock(self):
-        os.environ.pop("RELAY_ACTIVE")
+        os.environ.pop("POLYCREW_ACTIVE")
         st = Store()
         target = os.path.join(self.ws, "src")
         st.add_locks("j_test", "gemini", [target], ttl=60)
@@ -139,7 +139,7 @@ class StoreTest(unittest.TestCase):
 
 class SavingsTest(unittest.TestCase):
     def test_estimate(self):
-        from relay import savings
+        from polycrew import savings
         prompt = "x" * 700  # ~200 tokens -> cost 200*5 + reply + 400
         e = savings.estimate(prompt, "y" * 350, ctx_start=18000, ctx_end=48300)
         self.assertEqual(e["claude_cost"], 200 * 5 + 100 + 400)
@@ -151,10 +151,10 @@ class SavingsTest(unittest.TestCase):
         self.assertEqual(savings.effective_net(10000, 1000, "fixed"), 4000)
         self.assertEqual(savings.effective_net(10000, 1000, None, "error"), -1000)
         hdr = savings.estimate("H" * 3500 + "p" * 350, "", 0, 50000, written="p" * 350)
-        self.assertEqual(hdr["claude_cost"], 100 * 5 + 400)  # relay's own header is not Claude's output
+        self.assertEqual(hdr["claude_cost"], 100 * 5 + 400)  # polycrew's own header is not Claude's output
 
     def test_baseline_only_moves_down(self):
-        from relay import savings
+        from polycrew import savings
         st = Store()
         start = savings.baseline(st, "gemini")
         savings.learn_baseline(st, "gemini", start + 5000)
@@ -181,31 +181,31 @@ class OpenCodeRulesTest(unittest.TestCase):
 
 class GateTest(unittest.TestCase):
     def _engine_with_quota(self, q):
-        from relay.engine import Engine
+        from polycrew.engine import Engine
         e = Engine.__new__(Engine)
         e.store = Store()
         e.store.kv_set("quota", q)
         return e
 
     def test_agy_claude_refused_below_half(self):
-        from relay.engine import RelayError
+        from polycrew.engine import PolycrewError
         e = self._engine_with_quota({"claude": {"weekly": {"pct": 40.0}, "5h": {"pct": 90.0}},
                                      "gemini": {"weekly": {"pct": 90.0}, "5h": {"pct": 90.0}}})
-        with self.assertRaises(RelayError):
+        with self.assertRaises(PolycrewError):
             e._gate("agy-claude", policy.load_policy())
         e._gate("gemini", policy.load_policy())  # gemini still fine
         e._gate("opencode", policy.load_policy())
 
     def test_gemini_refused_when_5h_low(self):
-        from relay.engine import RelayError
+        from polycrew.engine import PolycrewError
         e = self._engine_with_quota({"gemini": {"weekly": {"pct": 90.0}, "5h": {"pct": 3.0, "reset": "x"}}})
-        with self.assertRaises(RelayError):
+        with self.assertRaises(PolycrewError):
             e._gate("gemini", policy.load_policy())
 
 
 class ByokResolveTest(unittest.TestCase):
     def _engine(self):
-        from relay.engine import Engine
+        from polycrew.engine import Engine
         e = Engine.__new__(Engine)
         e.store = Store()
         e.store.kv_set("opencode_models", {"opencode/deepseek-v4.1-flash-free": {"free": True, "variants": ["high", "max"]}})
@@ -223,7 +223,7 @@ class ByokResolveTest(unittest.TestCase):
 
     def test_deep_falls_back_without_key(self):
         from unittest import mock
-        with mock.patch("relay.engine.user_env", return_value=""):
+        with mock.patch("polycrew.engine.user_env", return_value=""):
             self.assertEqual(self._engine()._resolve("opencode", "deep", policy.load_policy()),
                              ("opencode/deepseek-v4.1-flash-free", "max"))
 
@@ -237,7 +237,7 @@ class ParserTest(unittest.TestCase):
         orig = subprocess.run
         subprocess.run = lambda *a, **k: type("R", (), {"stdout": sample})()
         try:
-            with mock.patch("relay.acp.shutil.which", return_value="agy"):  # CI machines have no agy installed
+            with mock.patch("polycrew.acp.shutil.which", return_value="agy"):  # CI machines have no agy installed
                 q = acp.read_quota()
         finally:
             subprocess.run = orig

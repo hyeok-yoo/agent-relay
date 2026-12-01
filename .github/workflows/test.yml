@@ -40,10 +40,10 @@ jobs:
       - name: CLI smoke test
         shell: bash
         env:
-          RELAY_HOME: ${{ runner.temp }}/relay-home
-          RELAY_PORT: "47900"
+          POLYCREW_HOME: ${{ runner.temp }}/polycrew-home
+          POLYCREW_PORT: "47900"
         run: |
-          python relay_entry.py config > /dev/null
-          python relay_entry.py config set limits.idle_timeout_min 15
-          python relay_entry.py status > /dev/null
-          python relay_entry.py stop
+          python polycrew_entry.py config > /dev/null
+          python polycrew_entry.py config set limits.idle_timeout_min 15
+          python polycrew_entry.py status > /dev/null
+          python polycrew_entry.py stop

@@ -9,10 +9,10 @@ from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-os.environ.setdefault("RELAY_HOME", tempfile.mkdtemp(prefix="relay-test-"))
+os.environ.setdefault("POLYCREW_HOME", tempfile.mkdtemp(prefix="polycrew-test-"))
 
-from relay import engine, policy, store  # noqa: E402
-from relay.util import norm_path  # noqa: E402
+from polycrew import engine, policy, store  # noqa: E402
+from polycrew.util import norm_path  # noqa: E402
 
 
 def claude_call(tool, cwd, **inp):
@@ -22,7 +22,7 @@ def claude_call(tool, cwd, **inp):
 class PeerGuardTest(unittest.TestCase):
     def setUp(self):
         self.ws = tempfile.mkdtemp()
-        self.env = mock.patch.dict(os.environ, {"RELAY_ACTIVE": "1", "RELAY_MODE": "ro"})
+        self.env = mock.patch.dict(os.environ, {"POLYCREW_ACTIVE": "1", "POLYCREW_MODE": "ro"})
         self.env.start()
         self.home = os.path.expanduser("~")
 
@@ -35,7 +35,7 @@ class PeerGuardTest(unittest.TestCase):
         self.assertIn("protected", why)
 
     def test_tilde_write_cannot_land_in_scope_by_accident(self):
-        with mock.patch.dict(os.environ, {"RELAY_MODE": "rw", "RELAY_SCOPE": self.ws}):
+        with mock.patch.dict(os.environ, {"POLYCREW_MODE": "rw", "POLYCREW_SCOPE": self.ws}):
             ok, _ = policy.check(claude_call("Write", self.ws, file_path="~/.claude/settings.json"), "claude")
         self.assertFalse(ok)
 
@@ -79,8 +79,8 @@ class SessionReuseTest(unittest.TestCase):
 
 class BriefInPeerTest(unittest.TestCase):
     def test_brief_is_silent_inside_a_relay_peer(self):
-        from relay import __main__ as cli
-        with mock.patch.dict(os.environ, {"RELAY_ACTIVE": "1"}), mock.patch("relay.sync.sync") as sy, \
+        from polycrew import __main__ as cli
+        with mock.patch.dict(os.environ, {"POLYCREW_ACTIVE": "1"}), mock.patch("polycrew.sync.sync") as sy, \
                 mock.patch("builtins.print") as pr:
             self.assertEqual(cli._brief("antigravity"), 0)
         sy.assert_not_called()
@@ -97,20 +97,20 @@ class SubmitTest(unittest.TestCase):
         a = {"peer": "opencode", "prompt": "x", "cwd": self.ws, "lead": "claude", **kw}
         with mock.patch.object(engine.Engine, "_gate"), \
                 mock.patch.object(engine.Engine, "_resolve", return_value=("m", "")), \
-                mock.patch("relay.engine.threading.Thread"):
+                mock.patch("polycrew.engine.threading.Thread"):
             return self.e.submit(a)
 
     def test_overlapping_edit_scope_is_refused(self):
         self.e.store.add_locks("j_other", "gemini", [os.path.join(self.ws, "src")], ttl=600)
         try:
-            with self.assertRaises(engine.RelayError):
+            with self.assertRaises(engine.PolycrewError):
                 self._submit(edit=True, scope=["src/a.py"])
         finally:
             self.e.store.release_locks("j_other")
 
     def test_model_override_must_look_like_a_model_id(self):
         for bad in ("--dangerously-skip-permissions", "a b", "x;y"):
-            with self.subTest(bad=bad), self.assertRaises(engine.RelayError):
+            with self.subTest(bad=bad), self.assertRaises(engine.PolycrewError):
                 self._submit(peer="claude", lead="antigravity", model=bad)
 
 

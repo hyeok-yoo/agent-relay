@@ -1,4 +1,4 @@
-"""Register relay with Claude Code and Antigravity; remove claude-agy-bridge (v2) entries."""
+"""Register polycrew with Claude Code and Antigravity; remove claude-agy-bridge (v2) entries."""
 
 from __future__ import annotations
 
@@ -12,13 +12,14 @@ from typing import Any
 from .util import lock_flag
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-ENTRY = ROOT / "relay_entry.py"
+ENTRY = ROOT / "polycrew_entry.py"
 CLAUDE_GUARD_MATCHER = "Edit|Write|MultiEdit|NotebookEdit"
-AGY_GUARD_MATCHER = ".*"  # every tool: reads are checked too (protected paths) inside relay-spawned peers
-AGY_HOOK_GROUP = "agent-relay-guard"
-AGY_BRIEF_GROUP = "agent-relay-brief"
+AGY_GUARD_MATCHER = ".*"  # every tool: reads are checked too (protected paths) inside polycrew-spawned peers
+AGY_HOOK_GROUP = "polycrew-guard"
+AGY_BRIEF_GROUP = "polycrew-brief"
 V2_MARKERS = ("claude_agy_bridge", "peer_lock_guard")
-MARKER = "relay_entry.py"
+MARKER = "polycrew_entry.py"
+LEGACY_MARKERS = ("relay_entry.py",)  # agent-relay, before the rename to polycrew
 
 
 class ConfigUnreadable(RuntimeError):
@@ -46,8 +47,8 @@ def _write(path: pathlib.Path, data: dict[str, Any]) -> None:
     import time
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
-        shutil.copy2(path, path.with_name(f"{path.name}.relay-bak-{time.strftime('%Y%m%d-%H%M%S')}"))
-    tmp = path.with_name(path.name + ".relay-tmp")
+        shutil.copy2(path, path.with_name(f"{path.name}.polycrew-bak-{time.strftime('%Y%m%d-%H%M%S')}"))
+    tmp = path.with_name(path.name + ".polycrew-tmp")
     tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     os.replace(tmp, path)
 
@@ -83,7 +84,8 @@ def _is_v2(entry: Any) -> bool:
 
 
 def _is_ours(entry: Any) -> bool:
-    return MARKER in json.dumps(entry)
+    s = json.dumps(entry)
+    return MARKER in s or any(m in s for m in LEGACY_MARKERS)
 
 
 def claude_paths() -> tuple[pathlib.Path, pathlib.Path]:
@@ -108,16 +110,24 @@ def _clean_hook_list(entries: list[Any], add: dict[str, Any] | None) -> list[Any
 
 def install(remove_only: bool = False) -> list[str]:
     done: list[str] = []
+    from .util import data_dir
+    if not remove_only and data_dir().name == ".agent-relay":  # hooks would point at the old folder
+        raise ConfigUnreadable("~/.agent-relay (the old name) is still in use, so it could not move to ~/.polycrew. "
+                               "Quit Claude Code, Antigravity and any old relay process, then run install again. "
+                               "Nothing was changed.")
     cj, settings_p = claude_paths()
     data = _read(cj)
     servers = data.setdefault("mcpServers", {})
     if servers.pop("peer-bridge", None) is not None:
         done.append("removed Claude MCP peer-bridge (v2)")
+    if _is_ours(servers.get("relay")):
+        servers.pop("relay")
+        done.append("removed Claude MCP relay (old name)")
     if remove_only:
-        servers.pop("relay", None)
+        servers.pop("polycrew", None)
     else:
-        servers["relay"] = _mcp_entry()
-        done.append(f"Claude MCP relay -> {cj}")
+        servers["polycrew"] = _mcp_entry()
+        done.append(f"Claude MCP polycrew -> {cj}")
     _write(cj, data)
 
     s = _read(settings_p)
@@ -137,11 +147,14 @@ def install(remove_only: bool = False) -> list[str]:
     ms = md.setdefault("mcpServers", {})
     if ms.pop("peer-bridge", None) is not None:
         done.append("removed Antigravity MCP peer-bridge (v2)")
+    if _is_ours(ms.get("relay")):
+        ms.pop("relay")
+        done.append("removed Antigravity MCP relay (old name)")
     if remove_only:
-        ms.pop("relay", None)
+        ms.pop("polycrew", None)
     else:
-        ms["relay"] = _mcp_entry("antigravity")
-        done.append(f"Antigravity MCP relay -> {mp}")
+        ms["polycrew"] = _mcp_entry("antigravity")
+        done.append(f"Antigravity MCP polycrew -> {mp}")
     _write(mp, md)
 
     hd = _read(hp)
@@ -194,7 +207,7 @@ def doctor() -> list[str]:
     for exe in ("agy", "opencode", "claude", "git"):
         lines.append(f"[{'OK' if sh.which(exe) else 'MISSING'}] {exe} on PATH")
     cj, sp = claude_paths()
-    lines.append(f"[{'OK' if 'relay' in (_read(cj).get('mcpServers') or {}) else 'MISSING'}] Claude MCP relay")
+    lines.append(f"[{'OK' if 'polycrew' in (_read(cj).get('mcpServers') or {}) else 'MISSING'}] Claude MCP polycrew")
     pre = ((_read(sp).get("hooks") or {}).get("PreToolUse") or [])
     lines.append(f"[{'OK' if any(_is_ours(e) for e in pre) else 'MISSING'}] Claude guard hook")
     for label, entries in (("guard", pre), ("brief", (_read(sp).get("hooks") or {}).get("SessionStart") or [])):
@@ -208,8 +221,8 @@ def doctor() -> list[str]:
     if not gem.exists():
         lines.append(f"[WARN] {gem} not found: Antigravity has not run on this machine yet, or keeps its config elsewhere")
     lines.append(f"[{'OK' if _is_ours(_read(hp)) else 'MISSING'}] Antigravity guard hook ({hp})")
-    agy_mcp = (_read(mp).get("mcpServers") or {}).get("relay") or {}
-    lines.append(f"[{'OK' if 'antigravity' in (agy_mcp.get('args') or []) else 'MISSING'}] Antigravity MCP relay as lead ({mp})")
+    agy_mcp = (_read(mp).get("mcpServers") or {}).get("polycrew") or {}
+    lines.append(f"[{'OK' if 'antigravity' in (agy_mcp.get('args') or []) else 'MISSING'}] Antigravity MCP polycrew as lead ({mp})")
     lines.append(f"[{'OK' if '--lead antigravity' in json.dumps(_read(hp)) else 'MISSING'}] Antigravity SessionStart brief hook")
     lines.append(f"[{'WARN' if _is_v2(_read(hp)) else 'OK'}] no v2 hook left in Antigravity hooks")
     return lines

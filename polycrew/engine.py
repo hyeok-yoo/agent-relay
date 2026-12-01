@@ -21,12 +21,12 @@ PEERS = ("gemini", "agy-claude", "opencode", "claude")
 CATEGORIES = ("review", "research", "read", "code", "test", "docs", "plan", "other")
 
 PEER_HEADER = (
-    "[relay] You are a sub-agent of {lead} (the lead). Protocol: terse English, findings first, no preamble, "
+    "[polycrew] You are a sub-agent of {lead} (the lead). Protocol: terse English, findings first, no preamble, "
     "no questions back (state assumptions). End every reply with two lines: `FILES: <files you changed or none>` "
     "and `OPEN: <unresolved issues or none>`.")
 
 
-class RelayError(RuntimeError):
+class PolycrewError(RuntimeError):
     pass
 
 
@@ -102,7 +102,7 @@ class Engine:
     def activity(self, jid: str, after: int = 0) -> dict[str, Any]:
         j = self.store.get_job(jid)
         if not j:
-            raise RelayError(f"unknown job {jid}")
+            raise PolycrewError(f"unknown job {jid}")
         with self._act_lock:
             a = self._act.get(jid) or {"seq": 0, "items": [], "buf": None}
             self._flush(a)
@@ -135,10 +135,10 @@ class Engine:
     def delete_session(self, sid: str) -> dict[str, Any]:
         sess = self.store.get_session(sid)
         if not sess:
-            raise RelayError("no such conversation")
+            raise PolycrewError("no such conversation")
         jobs = self.store.job_ids(sid)
         if not self.store.delete_session(sid):
-            raise RelayError("conversation is busy")
+            raise PolycrewError("conversation is busy")
         for jid in jobs:
             (data_dir() / "outputs" / f"{jid}.touch").unlink(missing_ok=True)
         remote = "kept"  # Antigravity keeps its own copy; agy has no delete call we rely on
@@ -158,7 +158,7 @@ class Engine:
             try:
                 self.delete_session(s["id"])
                 deleted += 1
-            except RelayError:
+            except PolycrewError:
                 pass
         self.store.checkpoint()
         return {"closed": closed, "deleted": deleted}
@@ -210,9 +210,9 @@ class Engine:
     def _check_suspended(self) -> None:
         s = self.store.kv_get("agy_suspended")
         if s:
-            raise RelayError("Antigravity calls are stopped: Google returned an account-suspension error "
+            raise PolycrewError("Antigravity calls are stopped: Google returned an account-suspension error "
                              f"({s.get('message')}). Do not retry. Tell the user; they alone may clear it with "
-                             "`relay_entry.py agy-unblock` after their access is restored.")
+                             "`polycrew_entry.py agy-unblock` after their access is restored.")
 
     def _gate(self, peer: str, pol: dict[str, Any]) -> None:
         g = pol["gates"]
@@ -220,16 +220,16 @@ class Engine:
             return
         if peer == "claude":
             if not claude_peer.available():
-                raise RelayError("claude peer refused: the claude CLI is not on PATH.")
+                raise PolycrewError("claude peer refused: the claude CLI is not on PATH.")
             cap = int((pol.get("claude") or {}).get("max_jobs_per_day", 20))
             day = time.mktime(time.localtime()[:3] + (0, 0, 0, 0, 0, -1))  # since local midnight, like Antigravity
             if self.store.count_jobs(("claude",), day) >= cap:
-                raise RelayError(f"claude peer refused: daily cap {cap} reached (claude.max_jobs_per_day).")
+                raise PolycrewError(f"claude peer refused: daily cap {cap} reached (claude.max_jobs_per_day).")
             return
         self._check_suspended()
         use = self.agy_usage(pol)
         if use["today"] >= use["max"]:
-            raise RelayError(f"{peer} refused: {use['today']}/{use['max']} Antigravity jobs used today. "
+            raise PolycrewError(f"{peer} refused: {use['today']}/{use['max']} Antigravity jobs used today. "
                              "Do it yourself or use opencode.")
         hours = float(pol["antigravity"]["claude_quota_max_age_hours" if peer == "agy-claude" else "quota_max_age_hours"])
         q = self.quota(max_age=hours * 3600)
@@ -240,14 +240,14 @@ class Engine:
         five = (p.get("5h") or {}).get("pct")
         if peer == "agy-claude":
             if weekly is None or weekly < g["agy_claude_min_weekly_pct"]:
-                raise RelayError(f"agy-claude refused: Claude pool weekly {weekly}% < {g['agy_claude_min_weekly_pct']}% (emergency-only rule).")
+                raise PolycrewError(f"agy-claude refused: Claude pool weekly {weekly}% < {g['agy_claude_min_weekly_pct']}% (emergency-only rule).")
             if five is not None and five < g["agy_claude_min_5h_pct"]:
-                raise RelayError(f"agy-claude refused: Claude pool 5h {five}% < {g['agy_claude_min_5h_pct']}%.")
+                raise PolycrewError(f"agy-claude refused: Claude pool 5h {five}% < {g['agy_claude_min_5h_pct']}%.")
         else:
             if five is not None and five < g["gemini_min_5h_pct"]:
-                raise RelayError(f"gemini refused: Gemini 5h quota {five}% (resets {(p.get('5h') or {}).get('reset')}). Use opencode or wait.")
+                raise PolycrewError(f"gemini refused: Gemini 5h quota {five}% (resets {(p.get('5h') or {}).get('reset')}). Use opencode or wait.")
             if weekly is not None and weekly < g["gemini_min_weekly_pct"]:
-                raise RelayError(f"gemini refused: Gemini weekly quota {weekly}%.")
+                raise PolycrewError(f"gemini refused: Gemini weekly quota {weekly}%.")
 
     def _resolve(self, peer: str, level: str, pol: dict[str, Any]) -> tuple[str, str]:
         """Return (model, variant). Variant only applies to opencode; agy encodes effort in the model id."""
@@ -275,38 +275,38 @@ class Engine:
             if variants and want not in variants:
                 want = "high" if "high" in variants else (variants[-1] if variants else "")
             return m, want
-        raise RelayError("no allowed OpenCode model is currently available (free registry check / BYOK key missing)")
+        raise PolycrewError("no allowed OpenCode model is currently available (free registry check / BYOK key missing)")
 
     # -- public API --------------------------------------------------------------------------------
     def submit(self, a: dict[str, Any]) -> dict[str, Any]:
         pol = load_policy()
         peer = str(a.get("peer") or "gemini")
         if peer not in PEERS:
-            raise RelayError(f"peer must be one of {PEERS}")
+            raise PolycrewError(f"peer must be one of {PEERS}")
         lead = str(a.get("lead") or "claude")
         if lead not in LEADS:
-            raise RelayError(f"lead must be one of {LEADS}")
+            raise PolycrewError(f"lead must be one of {LEADS}")
         if peer in LEAD_OWN[lead]:
-            raise RelayError(f"{peer} is {LEAD_NAME[lead]} itself; use your own subagents or another peer.")
+            raise PolycrewError(f"{peer} is {LEAD_NAME[lead]} itself; use your own subagents or another peer.")
         if peer not in (pol.get("peers") or {}).get("enabled", PEERS):
-            raise RelayError(f"{peer} is disabled in settings (peers.enabled). Do it yourself or use an enabled peer.")
+            raise PolycrewError(f"{peer} is disabled in settings (peers.enabled). Do it yourself or use an enabled peer.")
         level = str(a.get("level") or "std")
         if level not in LEVELS:
-            raise RelayError(f"level must be one of {LEVELS}")
+            raise PolycrewError(f"level must be one of {LEVELS}")
         prompt = str(a.get("prompt") or "").strip()
         cwd = str(a.get("cwd") or "").strip()
         if not prompt or not cwd or not os.path.isabs(cwd) or not os.path.isdir(cwd):
-            raise RelayError("prompt and an existing absolute cwd are required")
+            raise PolycrewError("prompt and an existing absolute cwd are required")
         if len(prompt) > pol["limits"]["max_prompt_chars"]:
-            raise RelayError(f"prompt is {len(prompt)} chars; limit {pol['limits']['max_prompt_chars']}. Pass file paths instead of contents.")
+            raise PolycrewError(f"prompt is {len(prompt)} chars; limit {pol['limits']['max_prompt_chars']}. Pass file paths instead of contents.")
         mode = "rw" if a.get("edit") else "ro"
         scope = [str(s) for s in (a.get("scope") or [])] if mode == "rw" else []
         if mode == "rw" and not scope:
-            raise RelayError("edit=true needs an explicit scope (files/dirs relative to cwd)")
+            raise PolycrewError("edit=true needs an explicit scope (files/dirs relative to cwd)")
         root = norm_path(cwd)
         for s in scope:
             if os.pathsep in s or not is_within(norm_path(os.path.join(cwd, s)), root):
-                raise RelayError(f"scope entry {s!r} must be a file or folder inside cwd")
+                raise PolycrewError(f"scope entry {s!r} must be a file or folder inside cwd")
         label = str(a.get("label") or "main").strip()[:60]
         category = str(a.get("category") or "other")
         claude_session = str(a.get("claude_session") or "")
@@ -314,16 +314,16 @@ class Engine:
             want = [norm_path(os.path.join(cwd, s)) for s in scope]
             for lk in self.store.active_locks():
                 if any(paths_overlap(w, lk["path_norm"]) for w in want):
-                    raise RelayError(f"{lk['path_raw']} is being edited by job {lk['job_id']} ({lk['owner']}); "
+                    raise PolycrewError(f"{lk['path_raw']} is being edited by job {lk['job_id']} ({lk['owner']}); "
                                      "wait for it or pick a scope that does not overlap.")
         self._gate(peer, pol)
         model, variant = self._resolve(peer, level, pol)
         if a.get("model"):
             model = str(a["model"])
             if model.startswith("-") or not re.fullmatch(r"[A-Za-z0-9._:/@\[\]#-]+", model):
-                raise RelayError(f"model {model!r} is not a valid model id")
+                raise PolycrewError(f"model {model!r} is not a valid model id")
             if peer == "opencode" and not opencode_allowed(model, pol):
-                raise RelayError(f"{model} is not allowed (not on the opencode allowlist, or trains on or logs your data)")
+                raise PolycrewError(f"{model} is not allowed (not on the opencode allowlist, or trains on or logs your data)")
 
         sess = None if a.get("fresh") else self.store.find_session(peer, claude_session, label, cwd,
                                                                    pol["limits"]["session_idle_hours"])
@@ -363,7 +363,7 @@ class Engine:
             if first:
                 text = PEER_HEADER.replace("{lead}", LEAD_NAME.get(lead, lead)) + f"\n\n{prompt}"
             if mode == "rw":
-                text += f"\n\n[relay] EDIT MODE. You may modify only: {'; '.join(scope)}. No git commit/push."
+                text += f"\n\n[polycrew] EDIT MODE. You may modify only: {'; '.join(scope)}. No git commit/push."
             if author == "claude":
                 self.store.add_message(sid, "claude", prompt, jid, {"mode": mode, "model": model, "lead": lead})
             watch = Watch(float(pol["limits"]["idle_timeout_min"]) * 60, timeout)
@@ -374,7 +374,7 @@ class Engine:
                                       on_event=act)
                 elif peer == "opencode":
                     out = self.oc.run(sess.get("remote_id"), cwd, model, variant, text, watch, mode, scope,
-                                      title=f"relay:{sess.get('label')}", on_event=act)
+                                      title=f"polycrew:{sess.get('label')}", on_event=act)
                 else:
                     self._check_suspended()
                     out = self.agy.run(sess.get("remote_id"), cwd, model, text, watch, mode, abs_scope, touch,
@@ -404,7 +404,7 @@ class Engine:
                 self._event("job_done", job=jid, session=sid)
             except Exception as exc:  # noqa: BLE001 - report every failure to Claude
                 msg = f"{type(exc).__name__}: {exc}"
-                if peer not in ("opencode", "claude") and not isinstance(exc, RelayError) and acp.SUSPENDED_RE.search(msg):
+                if peer not in ("opencode", "claude") and not isinstance(exc, PolycrewError) and acp.SUSPENDED_RE.search(msg):
                     self._suspend(" ".join(str(exc).split())[:300])
                 self.store.add_message(sid, "system", f"error: {msg}", jid)
                 self.store.update_session(sid, status="idle")
@@ -442,7 +442,7 @@ class Engine:
         while time.time() < end:
             j = self.store.get_job(jid)
             if not j:
-                raise RelayError(f"unknown job {jid}")
+                raise PolycrewError(f"unknown job {jid}")
             if j["status"] in ("done", "error"):
                 return self.report(j)
             time.sleep(0.5)
@@ -480,14 +480,14 @@ class Engine:
             if net <= 0:
                 out["saving_note"] = ("Estimated net <= 0: this delegation likely cost your quota more than it saved. "
                                       "Do similar tasks yourself.")
-        out["rate_hint"] = "After checking the result, call relay_rate(job_id, outcome=ok|fixed|redo)."
+        out["rate_hint"] = "After checking the result, call crew_rate(job_id, outcome=ok|fixed|redo)."
         return out
 
     def rate(self, jid: str, outcome: str, note: str = "") -> dict[str, Any]:
         if outcome not in ("ok", "fixed", "redo"):
-            raise RelayError("outcome must be ok, fixed or redo")
+            raise PolycrewError("outcome must be ok, fixed or redo")
         if not self.store.get_job(jid):
-            raise RelayError(f"unknown job {jid}")
+            raise PolycrewError(f"unknown job {jid}")
         self.store.update_job(jid, outcome=outcome, outcome_note=note[:500])
         return {"ok": True}
 
@@ -495,13 +495,13 @@ class Engine:
         """User typed into a conversation from the dashboard: run one turn as the user."""
         sess = self.store.get_session(sid)
         if not sess:
-            raise RelayError(f"unknown session {sid}")
+            raise PolycrewError(f"unknown session {sid}")
         pol = load_policy()
         self.store.add_message(sid, "user", text)
         model, variant = sess["model"], ""
         if sess["peer"] in ("opencode", "claude"):
             _, variant = self._resolve(sess["peer"], "std", pol)
-        prompt = f"[relay] Message from the human user (not the lead agent): {text}"
+        prompt = f"[polycrew] Message from the human user (not the lead agent): {text}"
         jid = self.store.create_job(sid, sess["peer"], "ro", "std", model, prompt, "other")
         threading.Thread(target=self._run_job, daemon=True,
                          args=(jid, sess, sess["peer"], "ro", [], model, variant, prompt, sess["cwd"],

@@ -11,10 +11,10 @@ from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-os.environ.setdefault("RELAY_HOME", tempfile.mkdtemp(prefix="relay-test-"))
+os.environ.setdefault("POLYCREW_HOME", tempfile.mkdtemp(prefix="polycrew-test-"))
 
-from relay import claude_peer, installer, mcp, policy, util  # noqa: E402
-from relay.engine import Engine, RelayError  # noqa: E402
+from polycrew import claude_peer, installer, mcp, policy, util  # noqa: E402
+from polycrew.engine import Engine, PolycrewError  # noqa: E402
 
 FAKE_CLAUDE = "/fake/claude"
 
@@ -33,7 +33,7 @@ class QuietWatch:
 
 class ClaudeCommandTest(unittest.TestCase):
     def _cmd(self, mode, effort="", remote_id=None):
-        with mock.patch("relay.claude_peer.shutil.which", return_value=FAKE_CLAUDE):
+        with mock.patch("polycrew.claude_peer.shutil.which", return_value=FAKE_CLAUDE):
             return claude_peer.command("opus", effort, mode, remote_id)
 
     def test_ro_tools_and_permission_mode(self):
@@ -72,7 +72,7 @@ class ClaudeCommandTest(unittest.TestCase):
 
 class GuardSettingsTest(unittest.TestCase):
     def test_hook_is_unconditional_and_never_uses_pythonw(self):
-        d = pathlib.Path(tempfile.mkdtemp(prefix="relay-py-"))
+        d = pathlib.Path(tempfile.mkdtemp(prefix="polycrew-py-"))
         pyw, py = d / "pythonw.exe", d / "python.exe"
         pyw.write_bytes(b"")
         py.write_bytes(b"")
@@ -99,8 +99,8 @@ class ClaudeBackendTest(unittest.TestCase):
         proc.stdin = mock.MagicMock()
         proc.stdout = io.BytesIO(b"".join(lines))
         proc.returncode = returncode
-        with mock.patch("relay.claude_peer.shutil.which", return_value=FAKE_CLAUDE), \
-             mock.patch("relay.claude_peer.subprocess.Popen", return_value=proc) as popen:
+        with mock.patch("polycrew.claude_peer.shutil.which", return_value=FAKE_CLAUDE), \
+             mock.patch("polycrew.claude_peer.subprocess.Popen", return_value=proc) as popen:
             out = claude_peer.ClaudeBackend().run(
                 None, tempfile.mkdtemp(), "opus", "high", "do it", QuietWatch(), "rw", [], "touch.log",
                 on_event=lambda kind, data: events.append((kind, data)))
@@ -168,7 +168,7 @@ class McpLeadSurfaceTest(unittest.TestCase):
     def test_ask_tool_enum_follows_lead(self):
         old = mcp.LEAD
         try:
-            with mock.patch("relay.mcp.load_policy", return_value=policy.DEFAULT_POLICY):
+            with mock.patch("polycrew.mcp.load_policy", return_value=policy.DEFAULT_POLICY):
                 mcp.LEAD = "claude"
                 enum_c = mcp.ask_tool()["inputSchema"]["properties"]["peer"]["enum"]
                 mcp.LEAD = "antigravity"
@@ -186,10 +186,10 @@ class EngineLeadTest(unittest.TestCase):
         self.ws = tempfile.mkdtemp()
         self.engine = Engine()
         self.patches = [
-            mock.patch("relay.engine.load_policy", return_value=policy.DEFAULT_POLICY),
+            mock.patch("polycrew.engine.load_policy", return_value=policy.DEFAULT_POLICY),
             mock.patch.object(Engine, "_gate", return_value=None),
             mock.patch.object(Engine, "_resolve", return_value=("opus", "high")),
-            mock.patch("relay.engine.threading.Thread"),
+            mock.patch("polycrew.engine.threading.Thread"),
         ]
         for p in self.patches:
             p.start()
@@ -203,16 +203,16 @@ class EngineLeadTest(unittest.TestCase):
         return self.engine.submit({"peer": peer, "lead": lead, "prompt": "review x", "cwd": self.ws})
 
     def test_self_delegation_rejected(self):
-        with self.assertRaises(RelayError) as ctx:
+        with self.assertRaises(PolycrewError) as ctx:
             self._submit("claude", "claude")
         self.assertIn("itself", str(ctx.exception))
 
     def test_antigravity_own_peer_rejected(self):
-        with self.assertRaises(RelayError):
+        with self.assertRaises(PolycrewError):
             self._submit("gemini", "antigravity")
 
     def test_unknown_lead_rejected(self):
-        with self.assertRaises(RelayError) as ctx:
+        with self.assertRaises(PolycrewError) as ctx:
             self._submit("opencode", "unknown")
         self.assertIn("lead", str(ctx.exception))
 
@@ -241,7 +241,7 @@ class InstallerTest(unittest.TestCase):
         self.assertEqual(installer._mcp_entry()["args"][-3:], ["mcp", "--lead", "claude"])
 
     def test_install_writes_agy_brief_hook(self):
-        d = pathlib.Path(tempfile.mkdtemp(prefix="relay-install-"))
+        d = pathlib.Path(tempfile.mkdtemp(prefix="polycrew-install-"))
         cj, cs, mp, hp = (d / "claude.json", d / "claude_settings.json", d / "mcp_config.json", d / "hooks.json")
         with mock.patch.object(installer, "claude_paths", return_value=(cj, cs)), \
              mock.patch.object(installer, "agy_paths", return_value=(mp, hp)):
@@ -250,7 +250,7 @@ class InstallerTest(unittest.TestCase):
         self.assertIn("brief --lead antigravity", hooks)
         self.assertIn("guard --agent agy", hooks)
         conf = json.loads(mp.read_text(encoding="utf-8"))
-        self.assertEqual(conf["mcpServers"]["relay"]["args"][-3:], ["mcp", "--lead", "antigravity"])
+        self.assertEqual(conf["mcpServers"]["polycrew"]["args"][-3:], ["mcp", "--lead", "antigravity"])
 
 
 if __name__ == "__main__":

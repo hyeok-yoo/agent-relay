@@ -19,7 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 from . import __version__, collector, origin, sync
-from .engine import Engine, RelayError
+from .engine import Engine, PolycrewError
 from .policy import load_policy, save_default_policy_if_missing
 from .util import HAS_SLACK, data_dir, entry_cmd, port, token
 
@@ -30,7 +30,7 @@ class Handler(BaseHTTPRequestHandler):
     engine: Engine
     seen = 0.0  # last time a dashboard asked for status
     tickets: dict[str, float] = {}  # one-time dashboard codes -> expiry
-    server_version = f"agent-relay/{__version__}"
+    server_version = f"polycrew/{__version__}"
 
     def log_message(self, fmt: str, *args: Any) -> None:  # quiet
         pass
@@ -56,14 +56,14 @@ class Handler(BaseHTTPRequestHandler):
         return host in ("127.0.0.1", "localhost")  # blocks DNS-rebinding pages
 
     def _authed(self) -> bool:
-        return self._host_ok() and hmac.compare_digest(self.headers.get("X-Relay-Token") or "", token())
+        return self._host_ok() and hmac.compare_digest(self.headers.get("X-Polycrew-Token") or "", token())
 
     def _body(self) -> dict[str, Any]:
         n = int(self.headers.get("Content-Length") or 0)
         if not n:
             return {}
         if n > 2_000_000:
-            raise RelayError("request body too large")
+            raise PolycrewError("request body too large")
         data = json.loads(self.rfile.read(n).decode("utf-8"))
         return data if isinstance(data, dict) else {}
 
@@ -80,7 +80,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(403, {"error": "bad host"})
         r = self._route()
         if r == "/":
-            return self._send(200, DASHBOARD.read_bytes().replace(b"__RELAY_ENTRY__", json.dumps(entry_cmd())[1:-1].encode()), "text/html; charset=utf-8")
+            return self._send(200, DASHBOARD.read_bytes().replace(b"__POLYCREW_ENTRY__", json.dumps(entry_cmd())[1:-1].encode()), "text/html; charset=utf-8")
         if r == "/api/claim":
             # Exchange a one-time dashboard ticket for the token. The ticket travels in a launch URL (visible in
             # process lists on macOS/Linux); the token itself never does.
@@ -93,20 +93,20 @@ class Handler(BaseHTTPRequestHandler):
             nonce = self._qs().get("nonce", "")[:128]
             return self._send(200, {"proof": proof(nonce), "pid": os.getpid()})
         if not self._authed():
-            return self._send(401, {"error": "missing or wrong X-Relay-Token"})
+            return self._send(401, {"error": "missing or wrong X-Polycrew-Token"})
         try:
             self._send(200, self._get(r, self._qs()))
-        except RelayError as exc:
+        except PolycrewError as exc:
             self._send(400, {"error": str(exc)})
         except Exception as exc:  # noqa: BLE001
             self._send(500, {"error": f"{type(exc).__name__}: {exc}"})
 
     def do_POST(self) -> None:  # noqa: N802
         if not self._authed():
-            return self._send(401, {"error": "missing or wrong X-Relay-Token"})
+            return self._send(401, {"error": "missing or wrong X-Polycrew-Token"})
         try:
             self._send(200, self._post(self._route(), self._body()))
-        except RelayError as exc:
+        except PolycrewError as exc:
             self._send(400, {"error": str(exc)})
         except Exception as exc:  # noqa: BLE001
             with open(data_dir() / "engine-errors.log", "a", encoding="utf-8") as f:
@@ -155,7 +155,7 @@ class Handler(BaseHTTPRequestHandler):
         if r == "/api/events":
             after = float(q.get("after") or 0)
             return [ev for ev in e.events if ev["ts"] > after]
-        raise RelayError(f"unknown route {r}")
+        raise PolycrewError(f"unknown route {r}")
 
     def _post(self, r: str, b: dict[str, Any]) -> Any:
         e, st = self.engine, self.engine.store
@@ -206,19 +206,19 @@ class Handler(BaseHTTPRequestHandler):
                     return settings.reset(str(b.get("key") or ""), by=by)
                 return settings.set_value(str(b.get("key") or ""), b.get("value"), by=by)
             except settings.SettingError as exc:
-                raise RelayError(str(exc)) from None
+                raise PolycrewError(str(exc)) from None
         if r == "/api/setup":
             from . import settings, setup
             try:
                 return setup.apply(b)
             except (settings.SettingError, sync.SyncError) as exc:
-                raise RelayError(str(exc)) from None
+                raise PolycrewError(str(exc)) from None
         if r == "/api/sync":
             try:
                 return sync.sync(use=(str(b["use"]) if b.get("use") else None),
                                  adopt=[str(x) for x in (b.get("adopt") or [])])
             except sync.SyncError as exc:
-                raise RelayError(str(exc)) from None
+                raise PolycrewError(str(exc)) from None
         if r == "/api/changes/reviewed":
             return {"marked": st.mark_changes_reviewed()}
         if r == "/api/shutdown":
@@ -230,7 +230,7 @@ class Handler(BaseHTTPRequestHandler):
                     os._exit(0)
             threading.Thread(target=_stop, daemon=True).start()
             return {"ok": True}
-        raise RelayError(f"unknown route {r}")
+        raise PolycrewError(f"unknown route {r}")
 
 
 SLIM = ("id", "session_id", "peer", "status", "mode", "level", "model", "category", "created", "started", "finished",
@@ -293,7 +293,7 @@ def serve() -> int:
         httpd.server_bind()
         httpd.server_activate()
     except OSError as exc:
-        print(f"relay daemon: port {port()} unavailable ({exc}); another daemon is probably running.", file=sys.stderr)
+        print(f"polycrew daemon: port {port()} unavailable ({exc}); another daemon is probably running.", file=sys.stderr)
         return 1
     (data_dir() / "daemon.pid").write_text(str(os.getpid()), encoding="utf-8")
     engine.store.recover()  # only after the port is ours: a second daemon must not clear live jobs
@@ -307,7 +307,7 @@ def serve() -> int:
             "quota": engine.store.kv_get("quota") or {},
             "running": [j for j in engine.store.list_jobs(20) if j["status"] in ("queued", "running")]})
         Handler.slack = bridge  # type: ignore[attr-defined]
-        engine.listeners.append(bridge.on_relay_event)
+        engine.listeners.append(bridge.on_crew_event)
         threading.Thread(target=bridge.run_forever, name="slack", daemon=True).start()
     try:
         httpd.serve_forever()
@@ -319,7 +319,7 @@ def serve() -> int:
 # -- client side -----------------------------------------------------------------------------------
 
 def proof(nonce: str) -> str:
-    return hmac.new(token().encode(), b"relay-hello:" + nonce.encode(), hashlib.sha256).hexdigest()
+    return hmac.new(token().encode(), b"polycrew-hello:" + nonce.encode(), hashlib.sha256).hexdigest()
 
 
 _VERIFIED: dict[str, int] = {}
@@ -342,11 +342,11 @@ def _verify_peer() -> bool:
 
 def api(method: str, path: str, body: dict[str, Any] | None = None, timeout: float = 30) -> Any:
     if not _VERIFIED and not _verify_peer():
-        raise RelayError(f"nothing trustworthy answers on 127.0.0.1:{port()} (daemon down, or another program holds "
+        raise PolycrewError(f"nothing trustworthy answers on 127.0.0.1:{port()} (daemon down, or another program holds "
                          "the port); token not sent")
     data = json.dumps(body or {}).encode("utf-8") if method == "POST" else None
     req = urllib.request.Request(f"http://127.0.0.1:{port()}{path}", data=data, method=method,
-                                 headers={"X-Relay-Token": token(), "Content-Type": "application/json"})
+                                 headers={"X-Polycrew-Token": token(), "Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read().decode("utf-8"))
@@ -355,7 +355,7 @@ def api(method: str, path: str, body: dict[str, Any] | None = None, timeout: flo
             detail = json.loads(exc.read().decode("utf-8")).get("error")
         except Exception:
             detail = str(exc)
-        raise RelayError(detail) from None
+        raise PolycrewError(detail) from None
     except Exception:
         _VERIFIED.clear()  # daemon went away: verify again before the next token-bearing call
         raise
@@ -372,7 +372,7 @@ def ensure_daemon() -> None:
     root = str(pathlib.Path(__file__).resolve().parent.parent)
     env = os.environ.copy()
     env["PYTHONPATH"] = root + os.pathsep + env.get("PYTHONPATH", "")
-    for k in [k for k in env if k.startswith("RELAY_") and k not in ("RELAY_HOME", "RELAY_PORT", "RELAY_OPENCODE_PORT")]:
+    for k in [k for k in env if k.startswith("POLYCREW_") and k not in ("POLYCREW_HOME", "POLYCREW_PORT", "POLYCREW_OPENCODE_PORT")]:
         env.pop(k)
     exe = sys.executable
     if os.name == "nt":
@@ -384,10 +384,10 @@ def ensure_daemon() -> None:
     log_p = data_dir() / "daemon.log"
     log = open(log_p, "wb" if log_p.exists() and log_p.stat().st_size > 1_000_000 else "ab")
     # POSIX: a new session so closing the terminal / Claude Code (SIGHUP to its group) does not kill the daemon.
-    subprocess.Popen([exe, "-m", "relay", "daemon"], cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=log,
+    subprocess.Popen([exe, "-m", "polycrew", "daemon"], cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=log,
                      stderr=log, creationflags=flags, close_fds=True, start_new_session=os.name != "nt")
     for _ in range(40):
         time.sleep(0.25)
         if running():
             return
-    raise RelayError("relay daemon failed to start (see ~/.agent-relay/daemon.log)")
+    raise PolycrewError("polycrew daemon failed to start (see ~/.polycrew/daemon.log)")

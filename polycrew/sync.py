@@ -1,6 +1,6 @@
 """Shared instructions: one source file, rendered into every agent's own instruction file.
 
-The source lives in ~/.agent-relay/shared/instructions.md. Each enabled agent gets a rendered copy in the
+The source lives in ~/.polycrew/shared/instructions.md. Each enabled agent gets a rendered copy in the
 place it already reads (Claude Code: ~/.claude/CLAUDE.md, Antigravity: a plugin rules file, OpenCode:
 ~/.config/opencode/AGENTS.md). No agent is special: an edit made in any one of those files, or in the
 source, is carried to all the others on the next sync. Two different edits at once are a conflict and
@@ -16,8 +16,8 @@ Agent-specific text goes in marked blocks:
 placeholder comment, so an edit made there can be folded back without losing the other agents' blocks.
 
 Safety rules, because these are the user's own instructions:
-- every file relay overwrites is copied to ~/.agent-relay/shared/backups/ first;
-- a file relay never wrote is taken over only on the first sync after `init`, or when asked (adopt);
+- every file polycrew overwrites is copied to ~/.polycrew/shared/backups/ first;
+- a file polycrew never wrote is taken over only on the first sync after `init`, or when asked (adopt);
 - a file that changes while a sync runs is left alone and reported;
 - an edit that deletes most of the text is not carried over without confirmation (use=<side>).
 """
@@ -38,14 +38,14 @@ from .util import data_dir, read_json, write_json
 AGENTS = ("claude", "antigravity", "opencode")
 LABEL = {"claude": "Claude Code", "antigravity": "Antigravity", "opencode": "OpenCode"}
 AGY_FRONT = "---\ntrigger: always_on\n---\n\n"
-HEADER = ("<!-- agent-relay: shared instructions. Edit this file or {src}; relay copies the change to your "
+HEADER = ("<!-- polycrew: shared instructions. Edit this file or {src}; polycrew copies the change to your "
           "other agents. Placeholder lines stand for parts that only other agents see. -->\n\n")
 FRONT_RE = re.compile(r"\A---\ntrigger:[^\n]*\n---\n\n?")
-HEADER_RE = re.compile(r"\A(?:---\ntrigger:[^\n]*\n---\n\n?)?<!--\s*agent-relay:.*?-->\n*", re.S)
+HEADER_RE = re.compile(r"\A(?:---\ntrigger:[^\n]*\n---\n\n?)?<!--\s*(?:polycrew|agent-relay):.*?-->\n*", re.S)
 OPEN_RE = re.compile(r"<!--\s*only:\s*([^>]*?)\s*-->", re.I)
 CLOSE_RE = re.compile(r"<!--\s*/only\s*-->", re.I)
 BLOCK_RE = re.compile(r"<!--\s*only:\s*([^>]*?)\s*-->\n?(.*?)<!--\s*/only\s*-->\n?", re.S | re.I)
-HIDDEN_RE = re.compile(r"<!-- relay:hidden (\d+)[^>\n]*-->\n?")
+HIDDEN_RE = re.compile(r"<!-- polycrew:hidden (\d+)[^>\n]*-->\n?")
 BIG_DELETE = 0.5  # an edit leaving less than this share of the text needs use=<side>
 KEEP_BACKUPS = 40
 
@@ -97,7 +97,10 @@ def agy_rules_path(home: pathlib.Path | None = None) -> pathlib.Path:
     legacy = home / ".gemini" / "config" / "plugins" / "claude-code-sync"
     if legacy.is_dir():  # an existing hand-made sync plugin: replace its copy instead of adding a second one
         return legacy / "rules" / "claude.md"
-    return home / ".gemini" / "config" / "plugins" / "agent-relay" / "rules" / "instructions.md"
+    old = home / ".gemini" / "config" / "plugins" / "agent-relay"  # name before 0.2
+    if old.is_dir():
+        return old / "rules" / "instructions.md"
+    return home / ".gemini" / "config" / "plugins" / "polycrew" / "rules" / "instructions.md"
 
 
 def target_path(agent: str, home: pathlib.Path | None = None) -> pathlib.Path:
@@ -150,7 +153,7 @@ def _backup(name: str, p: pathlib.Path) -> str | None:
 
 def _write(p: pathlib.Path, text: str) -> None:
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_name(f"{p.name}.relay-{os.getpid()}-{secrets.token_hex(3)}.tmp")
+    tmp = p.with_name(f"{p.name}.polycrew-{os.getpid()}-{secrets.token_hex(3)}.tmp")
     try:
         tmp.write_text(text, encoding="utf-8", newline="\n")
         os.replace(tmp, p)
@@ -204,16 +207,16 @@ def render(source: str, agent: str) -> str:
         who = _agents_of(m.group(1))
         if agent in who:
             return m.group(0)
-        return f"<!-- relay:hidden {n} ({', '.join(sorted(who))} only, kept in the shared source) -->\n"
+        return f"<!-- polycrew:hidden {n} ({', '.join(sorted(who))} only, kept in the shared source) -->\n"
 
     body = BLOCK_RE.sub(one, source)
-    head = HEADER.format(src="~/.agent-relay/shared/instructions.md")
+    head = HEADER.format(src="~/.polycrew/shared/instructions.md")
     return (AGY_FRONT if agent == "antigravity" else "") + head + body
 
 
 def strip_header(text: str) -> str:
     body = HEADER_RE.sub("", text, count=1)
-    if body == text:  # header removed by hand: drop only relay's own Antigravity frontmatter
+    if body == text:  # header removed by hand: drop only polycrew's own Antigravity frontmatter
         body = FRONT_RE.sub("", text, count=1)
     return body
 
@@ -309,7 +312,7 @@ def status() -> dict[str, Any]:
         elif cur is None:
             state = "missing"
         elif not rec:
-            state = "unmanaged"  # exists, never written by relay at this path: take over with adopt
+            state = "unmanaged"  # exists, never written by polycrew at this path: take over with adopt
         elif _sha(cur) != rec.get("sha"):
             state = "edited"
         elif rec.get("source_sha") != _sha(src):
@@ -363,7 +366,7 @@ def _sync(use: str | None, adopt: set[str], dry_run: bool) -> dict[str, Any]:
     sp = source_path()
     src = _read(sp)
     if src is None:
-        return {"ok": False, "error": "no shared source yet: run `relay sync init --from <agent>`"}
+        return {"ok": False, "error": "no shared source yet: run `polycrew sync init --from <agent>`"}
     st = _state()
     paths = {a: target_path(a) for a in targets}
     cur = {a: _read(paths[a]) for a in targets}
@@ -430,7 +433,7 @@ def _sync(use: str | None, adopt: set[str], dry_run: bool) -> dict[str, Any]:
             p, want = paths[a], render(new_src, a)
             rec = _managed(st, a, p)
             if cur[a] is not None and not rec and cur[a] != want and not (first or a in adopt):
-                skipped.append({"side": a, "reason": "existing file not managed by relay; adopt it to take over"})
+                skipped.append({"side": a, "reason": "existing file not managed by polycrew; adopt it to take over"})
                 continue
             if cur[a] != want:
                 if _read(p) != cur[a]:  # written by someone else while we were working

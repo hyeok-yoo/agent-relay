@@ -8,14 +8,14 @@ from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-os.environ.setdefault("RELAY_HOME", tempfile.mkdtemp(prefix="relay-test-"))
+os.environ.setdefault("POLYCREW_HOME", tempfile.mkdtemp(prefix="polycrew-test-"))
 
-from relay import policy, setup, settings, sync, util  # noqa: E402
+from polycrew import policy, setup, settings, sync, util  # noqa: E402
 
 
 class SetupTest(unittest.TestCase):
     def setUp(self):
-        self.home = pathlib.Path(os.environ["RELAY_HOME"])
+        self.home = pathlib.Path(os.environ["POLYCREW_HOME"])
         (self.home / "policy.json").unlink(missing_ok=True)
         shutil.rmtree(self.home / "shared", ignore_errors=True)
 
@@ -45,7 +45,7 @@ class SetupTest(unittest.TestCase):
         return policy.load_policy()
 
     def patch_targets(self):
-        return mock.patch("relay.sync.target_path", side_effect=lambda a: self.paths[a])
+        return mock.patch("polycrew.sync.target_path", side_effect=lambda a: self.paths[a])
 
     def test_done_false_for_empty_policy(self):
         self.write_policy({})
@@ -148,9 +148,9 @@ class SetupTest(unittest.TestCase):
             return home_str if p == "~" else orig_expand(p)
 
         which_map = {"claude": "/x/claude", "agy": "/x/agy", "opencode": None}
-        with mock.patch("relay.setup.shutil.which", side_effect=lambda name: which_map.get(name)), \
-                mock.patch("relay.setup.os.path.expanduser", side_effect=fake_expand), \
-                mock.patch("relay.sync.target_path", side_effect=lambda a: home_files[a]):
+        with mock.patch("polycrew.setup.shutil.which", side_effect=lambda name: which_map.get(name)), \
+                mock.patch("polycrew.setup.os.path.expanduser", side_effect=fake_expand), \
+                mock.patch("polycrew.sync.target_path", side_effect=lambda a: home_files[a]):
             st = setup.state()
 
         self.assertEqual(st["agents"], {"claude": True, "antigravity": True, "opencode": False})
@@ -166,9 +166,9 @@ class SetupTest(unittest.TestCase):
         self.write_policy({})
         before = (self.home / "policy.json").read_bytes()
         with self.patch_targets(), \
-                mock.patch("relay.setup.shutil.which", return_value=None), \
+                mock.patch("polycrew.setup.shutil.which", return_value=None), \
                 mock.patch("builtins.input", side_effect=EOFError), \
-                mock.patch("relay.setup.apply") as apply_mock:
+                mock.patch("polycrew.setup.apply") as apply_mock:
             rc = setup.run_cli()  # no terminal input (EOF): cancelled, nothing written
         self.assertEqual(rc, 1)
         apply_mock.assert_not_called()

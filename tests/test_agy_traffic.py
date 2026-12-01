@@ -8,11 +8,11 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-os.environ.setdefault("RELAY_HOME", tempfile.mkdtemp(prefix="relay-test-"))
+os.environ.setdefault("POLYCREW_HOME", tempfile.mkdtemp(prefix="polycrew-test-"))
 
-from relay import acp, collector, opencode, policy  # noqa: E402
-from relay.engine import Engine, RelayError  # noqa: E402
-from relay.store import Store  # noqa: E402
+from polycrew import acp, collector, opencode, policy  # noqa: E402
+from polycrew.engine import Engine, PolycrewError  # noqa: E402
+from polycrew.store import Store  # noqa: E402
 
 BAN = "Eligibility check failed: PERMISSION_DENIED (code 403): This service has been disabled in this account for violation of Terms of Service."
 GOOD = {"gemini": {"weekly": {"pct": 90.0}, "5h": {"pct": 90.0}}, "claude": {"weekly": {"pct": 90.0}, "5h": {"pct": 90.0}}}
@@ -86,7 +86,7 @@ class TrafficTest(unittest.TestCase):
         for n in range(policy.DEFAULT_POLICY["antigravity"]["max_jobs_per_day"]):
             self.e.store.create_job(s["id"], "gemini" if n % 2 else "agy-claude", "ro", "std", "m", "p", "read")
         for peer in ("gemini", "agy-claude"):
-            with self.assertRaisesRegex(RelayError, "used today"):
+            with self.assertRaisesRegex(PolycrewError, "used today"):
                 self.e._gate(peer, policy.load_policy())
         self.e._gate("opencode", policy.load_policy())
 
@@ -103,7 +103,7 @@ class TrafficTest(unittest.TestCase):
                 self.assertEqual(self.e.wait(self.ask(), 10)["status"], "error")
                 self.assertTrue(self.e.store.kv_get("agy_suspended"))
                 self.assertEqual(self.e.agy.closed, 1)
-                with self.assertRaisesRegex(RelayError, "Do not retry"):
+                with self.assertRaisesRegex(PolycrewError, "Do not retry"):
                     self.ask()
                 self.assertEqual(self.e.agy.calls, 1)
                 self.e.quota(force=True)

@@ -1,7 +1,7 @@
-"""User settings: one documented schema over ~/.agent-relay/policy.json.
+"""User settings: one documented schema over ~/.polycrew/policy.json.
 
 Every tunable value has a dotted key, a type, bounds and a plain description, so a person (dashboard,
-CLI) or an AI (MCP tool `relay_config`) can read what a setting does and change it safely. Unknown keys
+CLI) or an AI (MCP tool `crew_config`) can read what a setting does and change it safely. Unknown keys
 and out-of-range values are rejected with a message that says what would be accepted.
 """
 
@@ -21,7 +21,7 @@ def _s(key: str, typ: str, desc: str, desc_ko: str, *, lo: float | None = None, 
        pattern: str | None = None) -> dict[str, Any]:
     group = key.split(".")[0]
     # What is shared with which agent, and the guard's own rules, are the user's call: an agent asking through
-    # relay_config is refused, so a prompt-injected session cannot widen sharing or loosen the guard.
+    # crew_config is refused, so a prompt-injected session cannot widen sharing or loosen the guard.
     return {"key": key, "group": group, "type": typ, "min": lo, "max": hi, "enum": enum, "unit": unit,
             "desc": desc, "desc_ko": desc_ko, "human_only": human or group in ("sharing", "security", "peers"),
             "empty_ok": empty_ok, "pattern": pattern}
@@ -31,16 +31,16 @@ def _s(key: str, typ: str, desc: str, desc_ko: str, *, lo: float | None = None, 
 MODEL_ID = r"[A-Za-z0-9][A-Za-z0-9._:/@\[\]#-]*"
 
 
-MODEL = "Model id as listed by `agy models` (see relay_registry). "
+MODEL = "Model id as listed by `agy models` (see crew_registry). "
 SCHEMA: list[dict[str, Any]] = [
     # -- which peers exist at all
-    _s("peers.enabled", "list", "Peers relay_ask may use. Remove one to refuse all delegation to it. A peer that is "
+    _s("peers.enabled", "list", "Peers crew_ask may use. Remove one to refuse all delegation to it. A peer that is "
        "the calling agent itself (claude for Claude Code, gemini for Antigravity) is never offered to it.",
        "위임을 허용할 피어 목록. 빼면 그 피어로는 위임하지 않습니다. 지휘하는 에이전트 자신(Claude Code에는 claude, "
        "Antigravity에는 gemini)은 목록에 있어도 쓰지 않습니다.", enum=["gemini", "agy-claude", "opencode", "claude"]),
     _s("models.on_change", "enum",
        "What happens when new or changed models are detected. auto = the lead Claude reviews them at the next session "
-       "start, re-routes levels to better models via relay_config and reports one line; ask = it only mentions the change "
+       "start, re-routes levels to better models via crew_config and reports one line; ask = it only mentions the change "
        "and waits for you; off = silent.",
        "새 모델·변경 감지 시 동작. auto=다음 세션 시작 때 Claude가 검토해 더 나은 모델로 직접 갈아타고 한 줄 보고, "
        "ask=알리기만 하고 승인 대기, off=조용히.", enum=["auto", "ask", "off"]),
@@ -108,7 +108,7 @@ SCHEMA: list[dict[str, Any]] = [
     _s("opencode.variant.deep", "str", "Reasoning effort variant for level=deep.", "deep 레벨 추론 강도."),
     # -- safety
     _s("security.agy_edit_commands", "enum",
-       "In edit jobs, what relay answers when Antigravity itself asks permission to run a command. "
+       "In edit jobs, what polycrew answers when Antigravity itself asks permission to run a command. "
        "'harness' = reject: only commands agy's own auto-run policy executes without asking go through (recommended). "
        "'allow' = approve everything agy asks for (scope is then enforced only for file-edit tools, not shell).",
        "편집 작업에서 Antigravity가 명령 실행 허락을 구할 때의 답. harness=거절(agy 자체 자동실행 정책이 통과시킨 명령만 실행, 권장), "
@@ -117,14 +117,14 @@ SCHEMA: list[dict[str, Any]] = [
        "Let OpenCode edit jobs run test commands (pytest, npm test...). Tests execute code the peer may have just edited.",
        "OpenCode 편집 작업에서 테스트 명령 실행 허용. 테스트는 피어가 방금 고친 코드를 실행하므로 범위 밖에 영향을 줄 수 있습니다."),
     _s("security.protected_paths", "list",
-       "Paths peers may never read or write (secrets, agent configs). {relay_home} = relay's data folder; ~ = your home.",
-       "피어가 읽지도 쓰지도 못하는 경로(비밀값·에이전트 설정). {relay_home}=relay 데이터 폴더."),
+       "Paths peers may never read or write (secrets, agent configs). {polycrew_home} = polycrew's data folder; ~ = your home.",
+       "피어가 읽지도 쓰지도 못하는 경로(비밀값·에이전트 설정). {polycrew_home}=polycrew 데이터 폴더."),
     _s("security.peer_env", "list",
        "Extra environment variable names passed to peer processes. Everything else (API keys, tokens) is stripped.",
        "피어 프로세스에 추가로 넘길 환경변수 이름. 나머지(API 키·토큰)는 넘기지 않습니다."),
     # -- sharing between agents
     _s("sharing.instructions", "bool",
-       "Keep one shared instruction file in sync across your agents (~/.agent-relay/shared/instructions.md). "
+       "Keep one shared instruction file in sync across your agents (~/.polycrew/shared/instructions.md). "
        "An edit in any agent's own file is carried to the others.",
        "에이전트들의 지침 파일을 하나의 공용 지침으로 맞춥니다. 어느 에이전트 파일을 고쳐도 나머지에 반영됩니다."),
     _s("sharing.instruction_targets", "list",
@@ -133,16 +133,16 @@ SCHEMA: list[dict[str, Any]] = [
        "지침을 맞출 에이전트. OpenCode 무료 모델은 입력을 보관할 수 있으니 지침에 사적인 내용이 없을 때만 넣으세요.",
        enum=["claude", "antigravity", "opencode"]),
     _s("sharing.memory", "bool",
-       "Shared memory: one folder of notes every lead agent can list, read and write (relay_memory). Its short "
+       "Shared memory: one folder of notes every lead agent can list, read and write (crew_memory). Its short "
        "index is shown at each session start.",
-       "공용 메모리: 지휘하는 에이전트들이 함께 보고 쓰는 메모 폴더(relay_memory). 세션 시작 때 목록이 보입니다."),
+       "공용 메모리: 지휘하는 에이전트들이 함께 보고 쓰는 메모 폴더(crew_memory). 세션 시작 때 목록이 보입니다."),
     _s("sharing.memory_dir", "str",
-       "Folder for shared memory. Empty = ~/.agent-relay/shared/memory. Point it at an existing notes folder to share that.",
-       "공용 메모리 폴더. 비우면 ~/.agent-relay/shared/memory. 이미 쓰는 메모 폴더를 지정해도 됩니다.", empty_ok=True),
+       "Folder for shared memory. Empty = ~/.polycrew/shared/memory. Point it at an existing notes folder to share that.",
+       "공용 메모리 폴더. 비우면 ~/.polycrew/shared/memory. 이미 쓰는 메모 폴더를 지정해도 됩니다.", empty_ok=True),
     _s("sharing.history", "bool",
        "At session start, list your recent conversations with the other agent in the same project "
-       "(titles only; details on request via relay_history).",
-       "세션 시작 때 같은 프로젝트에서 다른 에이전트와 나눈 최근 대화 제목을 보여 줍니다(내용은 relay_history로 요청 시)."),
+       "(titles only; details on request via crew_history).",
+       "세션 시작 때 같은 프로젝트에서 다른 에이전트와 나눈 최근 대화 제목을 보여 줍니다(내용은 crew_history로 요청 시)."),
     # -- housekeeping
     _s("retention.close_idle_days", "float", "Hide conversations idle this long from the list (nothing deleted). 0 = never.",
        "이 기간 쉰 대화를 목록에서 닫습니다(삭제 아님). 0=안 함.", lo=0, hi=365, unit="days"),
@@ -218,7 +218,7 @@ def set_value(key: str, value: Any, by: str = "user") -> dict[str, Any]:
     if not spec:
         raise SettingError(f"unknown setting {key!r}. Known: {', '.join(BY_KEY)}")
     if by == "agent" and spec.get("human_only"):
-        raise SettingError(f"{key} can only be changed by the user (dashboard settings or `relay config set`). "
+        raise SettingError(f"{key} can only be changed by the user (dashboard settings or `polycrew config set`). "
                            "Tell the user what you would change and why.")
     v = _coerce(spec, value)
     merged = load_policy()

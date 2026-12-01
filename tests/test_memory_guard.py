@@ -10,9 +10,9 @@ from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-os.environ.setdefault("RELAY_HOME", tempfile.mkdtemp(prefix="relay-test-"))
+os.environ.setdefault("POLYCREW_HOME", tempfile.mkdtemp(prefix="polycrew-test-"))
 
-from relay import history, memory, settings, util  # noqa: E402
+from polycrew import history, memory, settings, util  # noqa: E402
 
 SECRET = "sk-" + "a" * 24
 
@@ -91,7 +91,7 @@ class MemoryGuardTest(unittest.TestCase):
         self.assertEqual(len(memory.entries("claude")), 1)
 
     def test_peers_cannot_write(self):
-        with mock.patch.dict(os.environ, {"RELAY_ACTIVE": "1"}), self.assertRaises(memory.MemoryError_):
+        with mock.patch.dict(os.environ, {"POLYCREW_ACTIVE": "1"}), self.assertRaises(memory.MemoryError_):
             memory.write("p", "b", "claude")
 
 

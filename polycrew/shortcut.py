@@ -74,7 +74,7 @@ def _icon(path: pathlib.Path) -> None:
 def _posix_shortcut(remove: bool) -> int:
     """macOS: ~/Applications/<NAME>.app (a tiny shell-script bundle). Linux: a .desktop launcher."""
     import shutil
-    entry = pathlib.Path(__file__).resolve().parent.parent / "relay_entry.py"
+    entry = pathlib.Path(__file__).resolve().parent.parent / "polycrew_entry.py"
     run = f'#!/bin/sh\nexec "{sys.executable}" "{entry}" dashboard\n'
     if sys.platform == "darwin":
         app = pathlib.Path.home() / "Applications" / f"{NAME}.app"
@@ -86,14 +86,14 @@ def _posix_shortcut(remove: bool) -> int:
         macos.mkdir(parents=True, exist_ok=True)
         import plistlib
         (app / "Contents" / "Info.plist").write_bytes(plistlib.dumps({
-            "CFBundleName": NAME, "CFBundleDisplayName": NAME, "CFBundleIdentifier": "io.github.hyeok-yoo.agent-relay.dashboard",
+            "CFBundleName": NAME, "CFBundleDisplayName": NAME, "CFBundleIdentifier": "io.github.hyeok-yoo.polycrew.dashboard",
             "CFBundleExecutable": "run", "CFBundlePackageType": "APPL", "LSUIElement": True}))
         exe = macos / "run"
         exe.write_text(run, encoding="utf-8")
         exe.chmod(0o755)
         print(f"created {app}")
         return 0
-    desk = pathlib.Path(os.environ.get("XDG_DATA_HOME") or pathlib.Path.home() / ".local/share") / "applications" / "agent-relay.desktop"
+    desk = pathlib.Path(os.environ.get("XDG_DATA_HOME") or pathlib.Path.home() / ".local/share") / "applications" / "polycrew.desktop"
     if remove:
         desk.unlink(missing_ok=True)
         print(f"removed {desk}")
@@ -108,7 +108,7 @@ def _posix_shortcut(remove: bool) -> int:
 def shortcut(remove: bool) -> int:
     if os.name != "nt":
         return _posix_shortcut(remove)
-    entry = pathlib.Path(__file__).resolve().parent.parent / "relay_entry.py"
+    entry = pathlib.Path(__file__).resolve().parent.parent / "polycrew_entry.py"
     pyw = pathlib.Path(sys.executable).with_name("pythonw.exe")
     ico = data_dir() / "dashboard.ico"
     if not remove:

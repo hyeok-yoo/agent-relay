@@ -10,20 +10,20 @@ from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-os.environ.setdefault("RELAY_HOME", tempfile.mkdtemp(prefix="relay-test-"))
+os.environ.setdefault("POLYCREW_HOME", tempfile.mkdtemp(prefix="polycrew-test-"))
 
-from relay import policy, settings, setup, sync, util  # noqa: E402
+from polycrew import policy, settings, setup, sync, util  # noqa: E402
 
 
 class SetupGuardTest(unittest.TestCase):
     def setUp(self):
-        self.home = pathlib.Path(os.environ["RELAY_HOME"])
+        self.home = pathlib.Path(os.environ["POLYCREW_HOME"])
         shutil.rmtree(self.home / "shared", ignore_errors=True)
         util.policy_path().unlink(missing_ok=True)
         self.tmp = pathlib.Path(tempfile.mkdtemp())
         self.paths = {a: self.tmp / f"{a}.md" for a in sync.AGENTS}
         self.paths["claude"].write_text("# Rules\nbe terse\n", encoding="utf-8")
-        self.tp = mock.patch("relay.sync.target_path", side_effect=lambda a, home=None: self.paths[a])
+        self.tp = mock.patch("polycrew.sync.target_path", side_effect=lambda a, home=None: self.paths[a])
         self.tp.start()
 
     def tearDown(self):
@@ -38,7 +38,7 @@ class SetupGuardTest(unittest.TestCase):
         before = util.policy_path().read_bytes()
         choice = {"peers": ["opencode"], "instructions": {"on": True, "targets": ["claude", "antigravity"], "from": "claude"},
                   "history": {"on": True}}
-        with mock.patch("relay.sync.sync", return_value={"ok": False, "error": "boom"}):
+        with mock.patch("polycrew.sync.sync", return_value={"ok": False, "error": "boom"}):
             with self.assertRaises(settings.SettingError):
                 setup.apply(choice)
         self.assertEqual(util.policy_path().read_bytes(), before)

@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 if __name__ == "__main__":
     if sys.argv[1:3] == ["guard", "--agent"] and len(sys.argv) == 4:  # hot path: hooks run this often
-        from relay.policy import run_guard
+        from polycrew.policy import run_guard
         sys.exit(run_guard(sys.argv[3]))
-    from relay.__main__ import main
+    from polycrew.__main__ import main
     sys.exit(main())

@@ -1,7 +1,7 @@
 """Routing policy (level -> model/effort) and the write guard used by hooks.
 
 Levels are the only thing Claude picks: light | std | deep. Model ids and effort values live
-here and in ~/.agent-relay/policy.json, so a model change never touches Claude's instructions.
+here and in ~/.polycrew/policy.json, so a model change never touches Claude's instructions.
 User rule (2026-11-24): high is the default everywhere; never run small models at low/medium.
 "light" therefore means "big model at low effort", not "small model".
 """
@@ -19,7 +19,7 @@ from .util import (configure_stdio, is_network_path, is_within, norm_path, paths
                    read_json, write_json)
 
 LEVELS = ("light", "std", "deep")
-# Which agent leads (calls relay_ask). A peer that is the lead's own runtime is not offered to it.
+# Which agent leads (calls crew_ask). A peer that is the lead's own runtime is not offered to it.
 LEADS = ("claude", "antigravity")
 LEAD_NAME = {"claude": "Claude Code", "antigravity": "Antigravity"}
 LEAD_OWN = {"claude": {"claude"}, "antigravity": {"gemini"}}
@@ -82,16 +82,16 @@ DEFAULT_POLICY: dict[str, Any] = {
     "security": {
         "agy_edit_commands": "harness",   # reject agy's own permission asks in edit jobs; see settings.py
         "opencode_edit_tests": False,
-        "protected_paths": ["{relay_home}", "~/.claude", "~/.ssh", "~/.gemini", "~/.config/opencode",
+        "protected_paths": ["{polycrew_home}", "~/.claude", "~/.ssh", "~/.gemini", "~/.config/opencode",
                             "~/.local/share/opencode", "~/.aws", "~/.ai-shared"],
         "peer_env": [],
     },
-    "sharing": {                # off until the user opts in (setup screen or `relay sync init`)
+    "sharing": {                # off until the user opts in (setup screen or `polycrew sync init`)
         "instructions": False,
         "instruction_targets": ["claude", "antigravity"],  # OpenCode free models may keep input: opt-in only
         "paths": {},
-        "memory": False,         # shared notes folder, read/written through relay_memory
-        "memory_dir": "",        # empty = ~/.agent-relay/shared/memory
+        "memory": False,         # shared notes folder, read/written through crew_memory
+        "memory_dir": "",        # empty = ~/.polycrew/shared/memory
         "history": False,        # show the other agent's recent conversations at session start
     },
     "retention": {
@@ -177,7 +177,7 @@ def _mentions_protected(text: str, protected: list[str]) -> str:
     for p in protected + protected_paths(raw=True):
         if p.lower().replace("\\", "/") in low:
             return p
-    for marker in (".agent-relay", "/.claude/", "/.ssh/", ".claude.json"):
+    for marker in (".polycrew", ".agent-relay", "/.claude/", "/.ssh/", ".claude.json"):
         if marker in low:
             return marker
     for tok in PATH_TOKEN_RE.findall(text):
@@ -232,7 +232,7 @@ def is_write_tool(name: str, agent: str) -> bool:
 
 
 def _touch(kind: str, value: str) -> None:
-    log = os.environ.get("RELAY_TOUCH_LOG", "").strip()
+    log = os.environ.get("POLYCREW_TOUCH_LOG", "").strip()
     if log:
         try:
             with open(log, "a", encoding="utf-8") as f:
@@ -242,33 +242,33 @@ def _touch(kind: str, value: str) -> None:
 
 
 def decide_delegated(agent: str, name: str, paths: list[str], command: str, artifact: str) -> tuple[bool, str]:
-    """Rules inside a relay-spawned peer process (RELAY_ACTIVE=1)."""
+    """Rules inside a polycrew-spawned peer process (POLYCREW_ACTIVE=1)."""
     from .util import protected_paths
-    mode = os.environ.get("RELAY_MODE", "ro")
-    scope = [norm_path(p) for p in os.environ.get("RELAY_SCOPE", "").split(os.pathsep) if p.strip()]
+    mode = os.environ.get("POLYCREW_MODE", "ro")
+    scope = [norm_path(p) for p in os.environ.get("POLYCREW_SCOPE", "").split(os.pathsep) if p.strip()]
     art = norm_path(artifact) if artifact else ""
     for p in paths:  # before any resolving: resolving a network path would contact the host
         if is_network_path(p):
-            return False, f"Blocked by agent-relay: network paths ({p}) are not allowed. Work with local files."
+            return False, f"Blocked by polycrew: network paths ({p}) are not allowed. Work with local files."
     protected = protected_paths()
     norm = [norm_path(p) for p in paths]
     for p in norm:
         if any(is_within(p, x) for x in protected):
-            return False, f"Blocked by agent-relay: {p} is a protected path (secrets / agent configs). Do not access it."
+            return False, f"Blocked by polycrew: {p} is a protected path (secrets / agent configs). Do not access it."
         if not is_write_tool(name, agent) and any(is_within(x, p) and x != p for x in protected):
             # a folder that contains a protected one: listing or searching it would reach inside
-            return False, (f"Blocked by agent-relay: {p} contains a protected path. "
+            return False, (f"Blocked by polycrew: {p} contains a protected path. "
                            "Work inside the project folder instead.")
     if command:
         hit = _mentions_protected(command, protected)
         if hit:
-            return False, f"Blocked by agent-relay: command touches a protected path ({hit})."
+            return False, f"Blocked by polycrew: command touches a protected path ({hit})."
         if DESTRUCTIVE_CMD_RE.search(command):
-            return False, "Blocked by agent-relay: destructive command (git commit/push/reset, recursive delete...) is not allowed."
+            return False, "Blocked by polycrew: destructive command (git commit/push/reset, recursive delete...) is not allowed."
         if mode == "ro":
             if name == "send_command_input" or not RO_COMMAND_RE.search(command) or RO_COMMAND_BAD.search(command) \
                     or READONLY_WRITE_CMD_RE.search(command):
-                return False, ("Blocked by agent-relay: read-only task; only simple read commands (git status/log/diff, "
+                return False, ("Blocked by polycrew: read-only task; only simple read commands (git status/log/diff, "
                                "ls, cat, rg...) without pipes or redirects are allowed. Use your file tools or answer in text.")
             return True, ""
         _touch("C", command.replace("\n", " ")[:300])
@@ -278,12 +278,12 @@ def decide_delegated(agent: str, name: str, paths: list[str], command: str, arti
     if norm and art and all(is_within(p, art) for p in norm):
         return True, ""
     if mode != "rw":
-        return False, "Blocked by agent-relay: read-only task; file writes are not allowed. Answer in text."
+        return False, "Blocked by polycrew: read-only task; file writes are not allowed. Answer in text."
     if not norm:
-        return False, f"Blocked by agent-relay: cannot tell which file {name} writes, so it cannot be scope-checked."
+        return False, f"Blocked by polycrew: cannot tell which file {name} writes, so it cannot be scope-checked."
     for p in norm:
         if not any(is_within(p, s) for s in scope):
-            return False, f"Blocked by agent-relay: {p} is outside scope ({'; '.join(scope)}). Report needed changes in text."
+            return False, f"Blocked by polycrew: {p} is outside scope ({'; '.join(scope)}). Report needed changes in text."
     for p in paths:
         _touch("W", p)
     return True, ""
@@ -301,7 +301,7 @@ def decide_interactive(agent: str, name: str, paths: list[str]) -> tuple[bool, s
         for raw, lock_norm, owner, job_id in locks:
             if owner != agent and (is_within(pn, lock_norm) or is_within(lock_norm, pn)):
                 return False, (f"{raw} is locked by delegated job {job_id} ({owner}). "
-                               "Work on other files or wait; `relay unlock` releases a dead lock.")
+                               "Work on other files or wait; `polycrew unlock` releases a dead lock.")
     return True, ""
 
 
@@ -317,18 +317,18 @@ def check_search(payload: dict[str, Any]) -> tuple[bool, str]:
     cwd = str(payload.get("cwd") or os.getcwd())
     root = os.path.expanduser(str(ti.get("path") or cwd))
     if is_network_path(root):
-        return False, "Blocked by agent-relay: network paths are not allowed. Search local files."
+        return False, "Blocked by polycrew: network paths are not allowed. Search local files."
     root = norm_path(root if os.path.isabs(root) else os.path.join(cwd, root))
     for x in protected_paths():
         if paths_overlap(root, x):
-            return False, (f"Blocked by agent-relay: searching {root} would reach a protected path ({x}). "
+            return False, (f"Blocked by polycrew: searching {root} would reach a protected path ({x}). "
                            "Search inside the project folder instead.")
     for key in ("pattern", "glob"):
         v = ti.get(key)
         if key == "pattern" and payload.get("tool_name") == "Grep":
             continue  # Grep's pattern is a regex, not a path
         if isinstance(v, str) and BAD_PATTERN_RE.search(v.strip()):
-            return False, "Blocked by agent-relay: file patterns must stay relative to the search folder (no .., ~ or absolute paths)."
+            return False, "Blocked by polycrew: file patterns must stay relative to the search folder (no .., ~ or absolute paths)."
     return True, ""
 
 
@@ -342,21 +342,21 @@ def is_mcp_tool(name: str) -> bool:
 
 def check(payload: dict[str, Any], agent: str) -> tuple[bool, str]:
     name, paths, command, artifact = parse_payload(payload, agent)
-    if os.environ.get("RELAY_ACTIVE") == "1" and is_mcp_tool(name):
-        # A peer inherits the user's MCP servers (relay itself, smart-home, mail...). None of them are for it.
-        return False, "Blocked by agent-relay: MCP tools are not available to relay sub-agents. Use your file tools."
-    if os.environ.get("RELAY_ACTIVE") == "1" and agent == "claude" and name in SEARCH_TOOLS:
+    if os.environ.get("POLYCREW_ACTIVE") == "1" and is_mcp_tool(name):
+        # A peer inherits the user's MCP servers (polycrew itself, smart-home, mail...). None of them are for it.
+        return False, "Blocked by polycrew: MCP tools are not available to polycrew sub-agents. Use your file tools."
+    if os.environ.get("POLYCREW_ACTIVE") == "1" and agent == "claude" and name in SEARCH_TOOLS:
         ok, why = check_search(payload)
         if not ok:
             return ok, why
-    if os.environ.get("RELAY_ACTIVE") == "1":
+    if os.environ.get("POLYCREW_ACTIVE") == "1":
         return decide_delegated(agent, name, paths, command, artifact)
     return decide_interactive(agent, name, paths)
 
 
 def run_guard(agent: str) -> int:
     """Hook entry point. In the user's own sessions it fails open on internal errors so a bug never bricks an
-    editor; inside a relay-spawned peer (RELAY_ACTIVE=1) it fails closed."""
+    editor; inside a polycrew-spawned peer (POLYCREW_ACTIVE=1) it fails closed."""
     configure_stdio()
     allowed, reason = True, ""
     try:
@@ -365,8 +365,8 @@ def run_guard(agent: str) -> int:
         if isinstance(payload, dict):
             allowed, reason = check(payload, agent)
     except Exception as exc:  # noqa: BLE001
-        delegated = os.environ.get("RELAY_ACTIVE") == "1"
-        allowed, reason = (not delegated), (f"Blocked by agent-relay: guard error ({type(exc).__name__})" if delegated else "")
+        delegated = os.environ.get("POLYCREW_ACTIVE") == "1"
+        allowed, reason = (not delegated), (f"Blocked by polycrew: guard error ({type(exc).__name__})" if delegated else "")
     if agent == "agy":
         print(json.dumps({"decision": "allow"} if allowed else {"decision": "deny", "reason": reason}, ensure_ascii=False))
     elif not allowed:

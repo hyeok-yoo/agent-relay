@@ -222,7 +222,7 @@ class Store:
             f" FROM jobs WHERE {where} GROUP BY peer, model, category ORDER BY peer, model, category", args)
 
     def savings_by_session(self, since: float | None = None, until: float | None = None) -> list[dict[str, Any]]:
-        """Net saving per relay conversation (with its Claude session), for the dashboard's per-session view."""
+        """Net saving per polycrew conversation (with its Claude session), for the dashboard's per-session view."""
         where, args = self._period(since, until)
         q = ("SELECT j.session_id, s.claude_session, s.peer, s.label, COUNT(*) AS jobs, SUM(j.settled) AS rated,"
              " SUM(j.unrated) AS net_unrated, SUM(j.net) AS net_total, MAX(j.at) AS last FROM"

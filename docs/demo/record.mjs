@@ -48,8 +48,8 @@ await page.evaluate(() => {
   const cap = mk("demoCap"), badge = mk("demoBadge"), end = mk("demoEnd");
   badge.textContent = "Sample data";
   badge.showPopover();
-  end.innerHTML = "<h1>agent-relay</h1><p>Claude Code delegates to Antigravity and OpenCode,<br>and moves to new models on its own.</p>" +
-    "<p><b>github.com/hyeok-yoo/agent-relay</b></p>";
+  end.innerHTML = "<h1>polycrew</h1><p>Claude Code delegates to Antigravity and OpenCode,<br>and moves to new models on its own.</p>" +
+    "<p><b>github.com/hyeok-yoo/polycrew</b></p>";
   window.__top = () => { for (const p of [badge, cap]) if (p.matches(":popover-open")) { p.hidePopover(); p.showPopover(); } };
   window.__cap = (html) => {
     cap.classList.remove("on");
@@ -107,17 +107,17 @@ await ring(savingsSel, false);
 await page.evaluate(() => document.getElementById("changes").scrollIntoView({ block: "center" }));
 await wait(500);
 await ring("#changes", true);
-await cap("A new model ships. relay spots it without spending a model token…");
+await cap("A new model ships. polycrew spots it without spending a model token…");
 await wait(3400); await mark("model-change");
 await ring("#changes", false);
 
-// 5. Claude re-routes via relay_config (shown through the settings dialog)
+// 5. Claude re-routes via crew_config (shown through the settings dialog)
 await page.evaluate(() => document.getElementById("btnCfg").click());
 await wait(700);
 await page.evaluate(() => window.__top());
 const field = page.locator("#cfg_gemini_std");
 await field.scrollIntoViewIfNeeded();
-await cap("…and Claude re-routes itself: <code>relay_config set gemini.std gemini-4.1-neon-high</code>");
+await cap("…and Claude re-routes itself: <code>crew_config set gemini.std gemini-4.1-neon-high</code>");
 await wait(1300);
 await field.click({ clickCount: 3, force: true });
 await page.keyboard.type("gemini-4.1-neon-high", { delay: 45 });

@@ -14,20 +14,20 @@ from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-os.environ.setdefault("RELAY_HOME", tempfile.mkdtemp(prefix="relay-test-"))
+os.environ.setdefault("POLYCREW_HOME", tempfile.mkdtemp(prefix="polycrew-test-"))
 
-import relay.__main__ as cli  # noqa: E402
-from relay import history, memory  # noqa: E402
-from relay.util import write_json  # noqa: E402
+import polycrew.__main__ as cli  # noqa: E402
+from polycrew import history, memory  # noqa: E402
+from polycrew.util import write_json  # noqa: E402
 
 
 class Isolation(unittest.TestCase):
     def setUp(self):
-        self.home = pathlib.Path(os.environ["RELAY_HOME"])
-        self.tmp = pathlib.Path(tempfile.mkdtemp(prefix="relay-mh-"))
+        self.home = pathlib.Path(os.environ["POLYCREW_HOME"])
+        self.tmp = pathlib.Path(tempfile.mkdtemp(prefix="polycrew-mh-"))
         self.memdir = self.tmp / "memory"
         self.memdir.mkdir(parents=True)
-        os.environ.pop("RELAY_ACTIVE", None)
+        os.environ.pop("POLYCREW_ACTIVE", None)
         self.write_policy(True, str(self.memdir), True)
         shutil.rmtree(self.home / "shared", ignore_errors=True)
 
@@ -155,7 +155,7 @@ class MemoryTest(Isolation):
 class HistoryTest(Isolation):
     def setUp(self):
         super().setUp()
-        self.fake_home = pathlib.Path(tempfile.mkdtemp(prefix="relay-fakehome-"))
+        self.fake_home = pathlib.Path(tempfile.mkdtemp(prefix="polycrew-fakehome-"))
         patcher = mock.patch.object(history, "_home", return_value=self.fake_home)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -212,8 +212,8 @@ class HistoryTest(Isolation):
         self.assertEqual(items[0]["title"], "hello world")
         self.assertEqual(history.recent("claude", str(self.other)), [])
 
-        self.write_claude("relay-sample-002", [
-            self.claude_user(str(self.proj), "[relay] peer job <system-reminder>y</system-reminder>"),
+        self.write_claude("polycrew-sample-002", [
+            self.claude_user(str(self.proj), "[polycrew] peer job <system-reminder>y</system-reminder>"),
             self.claude_agent("ok"),
         ])
         self.assertEqual([i["id"] for i in history.recent("claude", str(self.proj))], [cid])
@@ -228,7 +228,7 @@ class HistoryTest(Isolation):
         self.assertEqual(items[0]["title"], "Sample bug fix")
         self.assertEqual(history.recent("antigravity", str(self.other)), [])
 
-        self.write_agy("agy-relay-002", [self.agy_user("[relay] peer job"), self.agy_agent("ok")],
+        self.write_agy("agy-polycrew-002", [self.agy_user("[polycrew] peer job"), self.agy_agent("ok")],
                        title="Peer job title", folders=[self.proj])
         self.assertEqual([i["id"] for i in history.recent("antigravity", str(self.proj))], [cid])
 
@@ -287,7 +287,7 @@ class PayloadCwdTest(unittest.TestCase):
 class BriefTest(Isolation):
     def setUp(self):
         super().setUp()
-        fake_home = pathlib.Path(tempfile.mkdtemp(prefix="relay-briefhome-"))
+        fake_home = pathlib.Path(tempfile.mkdtemp(prefix="polycrew-briefhome-"))
         patcher = mock.patch.object(history, "_home", return_value=fake_home)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -297,7 +297,7 @@ class BriefTest(Isolation):
         memory.write("brief-note", "# Brief\nremember this\n", "claude", description="Shown in brief")
         out = io.StringIO()
         with mock.patch.object(sys, "stdin", io.StringIO("{}")), \
-             mock.patch("relay.sync.sync", return_value={"ok": True}), \
+             mock.patch("polycrew.sync.sync", return_value={"ok": True}), \
              contextlib.redirect_stdout(out):
             code = cli._brief("antigravity")
         self.assertEqual(code, 0)

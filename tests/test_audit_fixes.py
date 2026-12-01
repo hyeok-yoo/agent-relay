@@ -11,9 +11,9 @@ from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-os.environ.setdefault("RELAY_HOME", tempfile.mkdtemp(prefix="relay-test-"))
+os.environ.setdefault("POLYCREW_HOME", tempfile.mkdtemp(prefix="polycrew-test-"))
 
-from relay import policy, settings, util  # noqa: E402
+from polycrew import policy, settings, util  # noqa: E402
 
 HOME = os.path.expanduser("~")
 
@@ -30,13 +30,13 @@ class PeerGuardAuditTest(unittest.TestCase):
     def setUp(self):
         self.ws = tempfile.mkdtemp()
         util.write_json(util.policy_path(), {})
-        self.env = mock.patch.dict(os.environ, {"RELAY_ACTIVE": "1", "RELAY_MODE": "ro"})
+        self.env = mock.patch.dict(os.environ, {"POLYCREW_ACTIVE": "1", "POLYCREW_MODE": "ro"})
         self.env.start()
 
     def tearDown(self):
         self.env.stop()
 
-    # relay/util.py:norm_path+is_within:noncanonical-protected-path-compare
+    # polycrew/util.py:norm_path+is_within:noncanonical-protected-path-compare
     @unittest.skipUnless(os.name == "nt", "Win32 namespace prefixes")
     def test_namespace_prefix_does_not_hide_a_protected_path(self):
         target = "\\\\?\\" + os.path.join(HOME, ".ssh", "id_ed25519")
@@ -57,20 +57,24 @@ class PeerGuardAuditTest(unittest.TestCase):
         ok, _ = policy.check(claude("Read", self.ws, file_path=os.path.join(HOME, ".SSH", "id")), "claude")
         self.assertFalse(ok)
 
-    # relay/policy.py:decide_delegated:unc-path-realpath-deref
+    # polycrew/policy.py:decide_delegated:unc-path-realpath-deref
     def test_network_paths_refused_before_resolving(self):
-        with mock.patch("relay.util.os.path.realpath", side_effect=AssertionError("resolved a network path")):
-            for p in ("\\\\attacker\\share\\x", "//attacker/share/x", "\\\\?\\UNC\\attacker\\s\\x"):
+        with mock.patch("polycrew.util.os.path.realpath", side_effect=AssertionError("resolved a network path")):
+            # backslash forms are network paths only on Windows; on POSIX they are plain file names
+            forms = ("\\\\attacker\\share\\x", "//attacker/share/x", "\\\\?\\UNC\\attacker\\s\\x") if os.name == "nt" \
+                else ("//attacker/share/x",)
+            for p in forms:
                 with self.subTest(p=p):
                     ok, why = policy.check(claude("Read", self.ws, file_path=p), "claude")
                     self.assertFalse(ok)
                     self.assertIn("network", why)
-            ok, _ = policy.check(claude("Grep", self.ws, path="\\\\attacker\\s", pattern="x"), "claude")
+            unc = "\\\\attacker\\s" if os.name == "nt" else "//attacker/s"
+            ok, _ = policy.check(claude("Grep", self.ws, path=unc, pattern="x"), "claude")
             self.assertFalse(ok)
-            ok, _ = policy.check(agy("view_file", AbsolutePath="\\\\attacker\\s\\x"), "agy")
+            ok, _ = policy.check(agy("view_file", AbsolutePath=unc + "/x"), "agy")
             self.assertFalse(ok)
 
-    # relay/policy.py:DEFAULT_POLICY.security.protected_paths:static-list-omits-relay-known-secrets
+    # polycrew/policy.py:DEFAULT_POLICY.security.protected_paths:static-list-omits-polycrew-known-secrets
     def test_relay_known_locations_are_protected(self):
         notes = tempfile.mkdtemp()
         target = os.path.join(tempfile.mkdtemp(), "AGENTS.md")
@@ -84,7 +88,7 @@ class PeerGuardAuditTest(unittest.TestCase):
                     ok, _ = policy.check(agy("view_file", AbsolutePath=p), "agy")
                     self.assertFalse(ok)
 
-    # relay/policy.py:check:search-root-check-claude-only
+    # polycrew/policy.py:check:search-root-check-claude-only
     def test_agy_search_rooted_above_protected_folders_is_refused(self):
         for args in ({"SearchPath": HOME, "Query": "x"}, {"SearchDirectory": HOME, "Pattern": "*"}):
             with self.subTest(args=args):
@@ -102,9 +106,9 @@ class PeerGuardAuditTest(unittest.TestCase):
 
 
 class AuditSettingsAndMiscTest(unittest.TestCase):
-    def test_peers_cannot_call_any_mcp_tool(self):  # relay/mcp.py:call_tool:relay-active-env-agy-global-mcp
-        with mock.patch.dict(os.environ, {"RELAY_ACTIVE": "1"}):
-            for name, agent in (("call_mcp_tool", "agy"), ("mcp__relay__relay_memory", "claude")):
+    def test_peers_cannot_call_any_mcp_tool(self):  # polycrew/mcp.py:call_tool:polycrew-active-env-agy-global-mcp
+        with mock.patch.dict(os.environ, {"POLYCREW_ACTIVE": "1"}):
+            for name, agent in (("call_mcp_tool", "agy"), ("mcp__polycrew__crew_memory", "claude")):
                 ok, _ = policy.check({"toolCall": {"name": name, "args": {}}} if agent == "agy" else
                                      {"tool_name": name, "tool_input": {}}, agent)
                 self.assertFalse(ok)
@@ -114,16 +118,16 @@ class AuditSettingsAndMiscTest(unittest.TestCase):
             settings.set_value("opencode.byok_providers", ["openai"], by="agent")
         with self.assertRaises(settings.SettingError):
             settings.set_value("claude.std", "opus&calc")
-        from relay import claude_peer
+        from polycrew import claude_peer
         with self.assertRaises(RuntimeError):
             claude_peer.command("opus&calc", "high", "ro", None)
 
     def test_brief_without_project_lists_nothing(self):  # cwd-none-unscoped
-        from relay import history
+        from polycrew import history
         self.assertNotIn("Recent", history.brief_text("claude", None))
 
     def test_near_miss_only_markers_refused(self):  # only-marker-parser-disagreement
-        from relay import sync
+        from polycrew import sync
         for bad in ("<!-- only : claude -->\nx\n<!-- /only -->\n", "<!-- only: claude -->\nx\n<!-- /only: claude -->\n"):
             with self.assertRaises(sync.SyncError):
                 sync.validate(bad)

@@ -2,7 +2,7 @@
 
 Runs at most once per 20h (daemon background) or on demand. Differences against the previous run
 are stored as `changes`; Claude only spends tokens on them when the user next works with it.
-Public scores come from the Artificial Analysis API when ~/.agent-relay/secrets/aa.key exists (free key).
+Public scores come from the Artificial Analysis API when ~/.polycrew/secrets/aa.key exists (free key).
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ def _aa_scores() -> dict[str, dict[str, Any]]:
     if not key_file.exists():
         return {}
     key = key_file.read_text(encoding="utf-8").strip()
-    req = urllib.request.Request(AA_URL, headers={"x-api-key": key, "User-Agent": "agent-relay"})
+    req = urllib.request.Request(AA_URL, headers={"x-api-key": key, "User-Agent": "polycrew"})
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
             data = json.loads(r.read().decode("utf-8"))

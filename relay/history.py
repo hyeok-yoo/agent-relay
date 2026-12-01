@@ -28,7 +28,8 @@ MACHINE_MARKS = ("[relay] ", "[M2M|", "/plan [M2M|")  # prompts relay (or its v2
 def _machine(text: str) -> bool:
     return any(m in text[:40] for m in MACHINE_MARKS)
 CLAUDE_NOISE_RE = re.compile(r"<(system-reminder|local-command-caveat|task-notification|command-[a-z-]+|"
-                             r"local-command-stdout)\b[^>]*>.*?</\1>", re.S)
+                             r"local-command-stdout|bash-input|bash-stdout|bash-stderr|side-sessions-event|"
+                             r"ci-monitor-event)\b[^>]*>.*?</\1>", re.S)
 AGY_NOISE_RE = re.compile(r"<(ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)\b[^>]*>.*?</\1>", re.S)
 AGY_TAG_RE = re.compile(r"</?USER_REQUEST\b[^>]*>")
 TAIL_BYTES = 512 * 1024
@@ -188,6 +189,14 @@ def _agy_summaries() -> dict[str, dict[str, Any]]:
     return out
 
 
+def agy_workspace(conversation_id: str | None) -> str | None:
+    """First workspace folder Antigravity recorded for a conversation (its SessionStart payload has no cwd)."""
+    if not conversation_id:
+        return None
+    folders = (_agy_summaries().get(str(conversation_id)) or {}).get("folders") or []
+    return folders[0] if folders else None
+
+
 def _agy_files() -> list[tuple[str, pathlib.Path]]:
     files = []
     for surface in AGY_SURFACES:
@@ -300,6 +309,9 @@ def read(source: str, cid: str, last: int = 6, max_chars: int = 12000) -> dict[s
     """The last `last` exchanges (user message + agent reply) of one conversation, redacted."""
     p = _find(source, cid)
     msgs = _claude_dialogue(p) if source == "claude" else _agy_dialogue(p)
+    firsts = [t for r, t in msgs if r == "user"]
+    if firsts and _machine(firsts[0]):
+        raise ValueError("that conversation is a job relay sent to a peer, not one of your conversations")
     groups: list[list[tuple[str, str]]] = []
     for role, txt in msgs:
         if role == "user" or not groups:
@@ -346,6 +358,10 @@ def search(query: str, source: str, cwd: str | None = None, limit: int = 10, sca
 
 
 def brief_text(other: str, cwd: str | None, exclude: str | None = None) -> str:
+    if not cwd:  # no project folder known: list nothing rather than every project (consent says same project)
+        label = {"claude": "Claude Code", "antigravity": "Antigravity"}[other]
+        return (f"Your conversations with {label} can be looked up with relay_history (action=recent cwd=<project "
+                f"folder>, or action=search).")
     items = [s for s in recent(other, cwd, limit=5) if not exclude or s["id"] != exclude]
     if not items and cwd:
         return ""

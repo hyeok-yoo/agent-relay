@@ -171,12 +171,16 @@ def validate(source: str) -> None:
     """Refuse unclosed, nested or stray `only:` markers instead of guessing their extent."""
     depth = 0
     for m in re.finditer(r"<!--\s*(/?)only\b[^>]*-->", source, re.I):
+        line = source.count("\n", 0, m.start()) + 1
         if m.group(1):
+            if not CLOSE_RE.fullmatch(m.group(0)):
+                raise SyncError(f"line {line}: write the closing marker exactly as <!-- /only -->")
             depth -= 1
         else:
             opener = OPEN_RE.fullmatch(m.group(0))
-            if opener:
-                _agents_of(opener.group(1))
+            if not opener:  # a near miss would not be hidden by render(): refuse instead of leaking the block
+                raise SyncError(f"line {line}: write the marker exactly as <!-- only: claude, antigravity -->")
+            _agents_of(opener.group(1))
             depth += 1
         if depth not in (0, 1):
             line = source.count("\n", 0, m.start()) + 1

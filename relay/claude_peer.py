@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import secrets
 import shutil
 import signal
@@ -44,6 +45,8 @@ def guard_settings() -> str:
 
 def command(model: str, effort: str, mode: str, remote_id: str | None,
             settings: str | None = None, mcp_config: str | None = None) -> list[str]:
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/@\[\]#-]*", model or "") or (effort and not effort.isalpha()):
+        raise RuntimeError(f"refusing model/effort {model!r}/{effort!r}: not a model id")
     exe = shutil.which("claude")
     if not exe:
         raise RuntimeError("claude CLI not found on PATH")

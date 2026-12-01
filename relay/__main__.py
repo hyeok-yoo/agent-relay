@@ -390,6 +390,8 @@ def _brief(lead: str = "claude") -> int:
             from . import history
             other = "antigravity" if lead == "claude" else "claude"
             cwd = _payload_cwd(payload)
+            if not cwd and lead == "antigravity":
+                cwd = history.agy_workspace(payload.get("conversationId"))
             exclude = str(payload.get("session_id") or payload.get("conversationId") or "") or None
             blocks.append(history.brief_text(other, cwd, exclude=exclude))
     except Exception:

@@ -150,10 +150,22 @@ def protected_paths(raw: bool = False) -> list[str]:
     """Absolute paths peers must never touch (security.protected_paths). raw=True keeps the original case
     (for tools that match patterns case-sensitively); otherwise normalised for is_within()."""
     from .policy import load_policy
+    pol = load_policy()
+    items = [str(i) for i in (pol.get("security") or {}).get("protected_paths") or []]
+    # Places relay itself knows hold agent configs or shared data, whatever the list says:
+    items.append("~/.claude.json")  # Claude Code user config (MCP entries, tokens)
+    if os.environ.get("CLAUDE_CONFIG_DIR"):
+        items.append(os.environ["CLAUDE_CONFIG_DIR"])
+    sharing = pol.get("sharing") or {}
+    if str(sharing.get("memory_dir") or "").strip():
+        items.append(str(sharing["memory_dir"]))
+    items += [str(v) for v in (sharing.get("paths") or {}).values() if v]
     out = []
-    for item in (load_policy().get("security") or {}).get("protected_paths") or []:
-        p = os.path.abspath(os.path.expanduser(str(item).replace("{relay_home}", str(data_dir()))))
-        out.append(p if raw else norm_path(p))
+    for item in items:
+        p = os.path.abspath(os.path.expanduser(item.replace("{relay_home}", str(data_dir()))))
+        q = p if raw else norm_path(p)
+        if q not in out:
+            out.append(q)
     return out
 
 
@@ -219,12 +231,33 @@ def write_json(path: pathlib.Path, data: Any) -> None:
             tmp.unlink()
 
 
+_NS_PREFIX_RE = re.compile(r"^[\\/]{2}[?.][\\/](UNC[\\/])?", re.I)
+
+
+def strip_ns(path: str) -> str:
+    r"""Drop a Win32 namespace prefix (\\?\C:\x -> C:\x, \\?\UNC\h\s -> \\h\s) so every spelling compares alike."""
+    m = _NS_PREFIX_RE.match(path)
+    if not m:
+        return path
+    rest = path[m.end():]
+    return "\\\\" + rest if m.group(1) else rest
+
+
+def is_network_path(path: str) -> bool:
+    """UNC or //host paths. Resolving them would make this process contact the host, so callers refuse them first."""
+    p = strip_ns(str(path).strip())
+    return p.startswith(("\\\\", "//")) or bool(re.match(r"^[a-z][a-z0-9+.-]*://", p, re.I))
+
+
 def norm_path(path: str) -> str:
-    """Absolute, case-normalised, with symlinks/junctions resolved so a link inside scope cannot point outside it."""
+    """Absolute, case-normalised, with symlinks/junctions resolved so a link inside scope cannot point outside it.
+    Namespace prefixes are stripped first, and case is folded on macOS (case-insensitive volumes by default)."""
+    path = strip_ns(str(path))
     try:
-        return os.path.normcase(os.path.realpath(path))
+        out = os.path.normcase(os.path.realpath(path))
     except (OSError, ValueError):
-        return os.path.normcase(os.path.abspath(path))
+        out = os.path.normcase(os.path.abspath(path))
+    return out.lower() if sys.platform == "darwin" else out
 
 
 def is_within(child: str, parent: str) -> bool:

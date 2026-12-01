@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 from typing import Any
 
 from .policy import DEFAULT_POLICY, load_policy
@@ -16,12 +17,18 @@ from .util import policy_path, read_json, write_json
 
 
 def _s(key: str, typ: str, desc: str, desc_ko: str, *, lo: float | None = None, hi: float | None = None,
-       enum: list[str] | None = None, unit: str | None = None, empty_ok: bool = False) -> dict[str, Any]:
+       enum: list[str] | None = None, unit: str | None = None, empty_ok: bool = False, human: bool = False,
+       pattern: str | None = None) -> dict[str, Any]:
     group = key.split(".")[0]
     # What is shared with which agent, and the guard's own rules, are the user's call: an agent asking through
     # relay_config is refused, so a prompt-injected session cannot widen sharing or loosen the guard.
     return {"key": key, "group": group, "type": typ, "min": lo, "max": hi, "enum": enum, "unit": unit,
-            "desc": desc, "desc_ko": desc_ko, "human_only": group in ("sharing", "security", "peers"), "empty_ok": empty_ok}
+            "desc": desc, "desc_ko": desc_ko, "human_only": human or group in ("sharing", "security", "peers"),
+            "empty_ok": empty_ok, "pattern": pattern}
+
+
+# Model ids end up on a command line (claude --model) or in peer requests: letters, digits and . _ : / @ [ ] # -
+MODEL_ID = r"[A-Za-z0-9][A-Za-z0-9._:/@\[\]#-]*"
 
 
 MODEL = "Model id as listed by `agy models` (see relay_registry). "
@@ -57,9 +64,9 @@ SCHEMA: list[dict[str, Any]] = [
     _s("antigravity.models_max_age_days", "float", "How often the model list (`agy models`) is re-read.",
        "Antigravity 모델 목록을 다시 읽는 주기.", lo=1, hi=60, unit="days"),
     _s("claude.light", "str", "Claude Code model for level=light (alias like sonnet/opus or a full model id).",
-       "claude 피어 light 레벨 모델(sonnet/opus 같은 별칭 또는 전체 모델 ID)."),
-    _s("claude.std", "str", "Claude Code model for level=std.", "claude 피어 std 레벨 모델."),
-    _s("claude.deep", "str", "Claude Code model for level=deep.", "claude 피어 deep 레벨 모델."),
+       "claude 피어 light 레벨 모델(sonnet/opus 같은 별칭 또는 전체 모델 ID).", pattern=MODEL_ID),
+    _s("claude.std", "str", "Claude Code model for level=std.", "claude 피어 std 레벨 모델.", pattern=MODEL_ID),
+    _s("claude.deep", "str", "Claude Code model for level=deep.", "claude 피어 deep 레벨 모델.", pattern=MODEL_ID),
     _s("claude.effort.light", "enum", "Effort for level=light.", "light 레벨 effort.",
        enum=["low", "medium", "high", "xhigh", "max"]),
     _s("claude.effort.std", "enum", "Effort for level=std.", "std 레벨 effort.", enum=["low", "medium", "high", "xhigh", "max"]),
@@ -80,22 +87,22 @@ SCHEMA: list[dict[str, Any]] = [
     _s("limits.session_idle_hours", "float", "A label's conversation is reused only if it was active within this time.",
        "같은 label 대화를 이어 쓰는 기준 시간. 넘으면 새 대화.", lo=0.5, hi=720, unit="h"),
     # -- models
-    _s("gemini.light", "str", MODEL + "Used for level=light.", "gemini light 레벨 모델."),
-    _s("gemini.std", "str", MODEL + "Used for level=std (default).", "gemini std(기본) 레벨 모델."),
-    _s("gemini.deep", "str", MODEL + "Used for level=deep.", "gemini deep 레벨 모델."),
-    _s("gemini.deep_fallback", "str", MODEL + "Used when the deep model is unavailable.", "deep 모델이 없을 때 대체 모델."),
-    _s("agy-claude.light", "str", MODEL, "agy-claude light 레벨 모델."),
-    _s("agy-claude.std", "str", MODEL, "agy-claude std 레벨 모델."),
-    _s("agy-claude.deep", "str", MODEL, "agy-claude deep 레벨 모델."),
+    _s("gemini.light", "str", MODEL + "Used for level=light.", "gemini light 레벨 모델.", pattern=MODEL_ID),
+    _s("gemini.std", "str", MODEL + "Used for level=std (default).", "gemini std(기본) 레벨 모델.", pattern=MODEL_ID),
+    _s("gemini.deep", "str", MODEL + "Used for level=deep.", "gemini deep 레벨 모델.", pattern=MODEL_ID),
+    _s("gemini.deep_fallback", "str", MODEL + "Used when the deep model is unavailable.", "deep 모델이 없을 때 대체 모델.", pattern=MODEL_ID),
+    _s("agy-claude.light", "str", MODEL, "agy-claude light 레벨 모델.", pattern=MODEL_ID),
+    _s("agy-claude.std", "str", MODEL, "agy-claude std 레벨 모델.", pattern=MODEL_ID),
+    _s("agy-claude.deep", "str", MODEL, "agy-claude deep 레벨 모델.", pattern=MODEL_ID),
     _s("opencode.models", "list",
        "OpenCode models tried in order (provider/model). Only listed models are ever used; free ones must still be free in the registry.",
-       "OpenCode 모델 시도 순서(provider/model). 목록에 있는 모델만 씁니다."),
+       "OpenCode 모델 시도 순서(provider/model). 목록에 있는 모델만 씁니다.", pattern=MODEL_ID),
     _s("opencode.level_models.deep", "list", "Models tried first for level=deep, before opencode.models.",
-       "deep 레벨에서 먼저 시도할 모델."),
+       "deep 레벨에서 먼저 시도할 모델.", pattern=MODEL_ID),
     _s("opencode.byok_providers", "list", "Providers that use your own API key (env <PROVIDER>_API_KEY) instead of free models.",
-       "본인 API 키를 쓰는 공급자(환경변수 <PROVIDER>_API_KEY)."),
+       "본인 API 키를 쓰는 공급자(환경변수 <PROVIDER>_API_KEY).", human=True),
     _s("opencode.blocked_substrings", "list", "Model ids containing any of these are never used (e.g. stealth models that train on input).",
-       "이 문자열이 들어간 모델은 쓰지 않습니다(입력을 학습하는 스텔스 모델 등)."),
+       "이 문자열이 들어간 모델은 쓰지 않습니다(입력을 학습하는 스텔스 모델 등).", human=True),
     _s("opencode.variant.light", "str", "Reasoning effort variant for level=light.", "light 레벨 추론 강도."),
     _s("opencode.variant.std", "str", "Reasoning effort variant for level=std.", "std 레벨 추론 강도."),
     _s("opencode.variant.deep", "str", "Reasoning effort variant for level=deep.", "deep 레벨 추론 강도."),
@@ -140,7 +147,7 @@ SCHEMA: list[dict[str, Any]] = [
     _s("retention.close_idle_days", "float", "Hide conversations idle this long from the list (nothing deleted). 0 = never.",
        "이 기간 쉰 대화를 목록에서 닫습니다(삭제 아님). 0=안 함.", lo=0, hi=365, unit="days"),
     _s("retention.delete_days", "float", "Delete conversations idle this long. 0 = never.",
-       "이 기간 쉰 대화를 삭제합니다. 0=안 함.", lo=0, hi=3650, unit="days"),
+       "이 기간 쉰 대화를 삭제합니다. 0=안 함.", lo=0, hi=3650, unit="days", human=True),
 ]
 BY_KEY = {s["key"]: s for s in SCHEMA}
 
@@ -187,6 +194,10 @@ def _coerce(spec: dict[str, Any], value: Any) -> Any:
     if t in ("int", "float"):
         if spec["min"] is not None and v < spec["min"] or spec["max"] is not None and v > spec["max"]:
             raise SettingError(f"{key}: {v} is outside {spec['min']}..{spec['max']}")
+    if spec.get("pattern"):
+        bad = [x for x in (v if t == "list" else [v]) if x and not re.fullmatch(spec["pattern"], str(x))]
+        if bad:
+            raise SettingError(f"{key}: {bad} is not a valid model id (letters, digits and . _ : / @ [ ] # - only)")
     if spec["enum"]:
         bad = [x for x in (v if t == "list" else [v]) if x not in spec["enum"]]
         if bad:

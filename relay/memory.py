@@ -29,10 +29,10 @@ from typing import Any
 from .policy import load_policy
 from .util import data_dir, is_within, norm_path, redact
 
-NAME_RE = re.compile(r"^[\w][\w.-]{0,79}$", re.U)
+NAME_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,79}$")
 RESERVED = {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(10)), *(f"lpt{i}" for i in range(10)), "memory"}
 FRONT_RE = re.compile(r"\A---\n(.*?)\n---\n?", re.S)
-KEY_RE = re.compile(r"^[A-Za-z_][\w-]*\s*:")
+KEY_RE = re.compile(r"^[^\W\d][\w.-]*\s*:", re.U)
 MANAGED = ("description", "agents")
 LEADS = ("claude", "antigravity", "opencode")
 MAX_CHARS = 30000
@@ -70,7 +70,8 @@ def _front(text: str) -> re.Match[str] | None:
     m = FRONT_RE.match(text)
     if not m:
         return None
-    top = [ln for ln in m.group(1).splitlines() if ln.strip() and not ln.startswith((" ", "\t", "-"))]
+    top = [ln for ln in m.group(1).splitlines()
+           if ln.strip() and not ln.startswith((" ", "\t", "-", "#"))]  # YAML comments are fine
     return m if top and all(KEY_RE.match(ln) for ln in top) else None
 
 
@@ -87,8 +88,16 @@ def parse(text: str) -> tuple[dict[str, Any], str]:
             if key and item.startswith("- ") and isinstance(meta.get(key), list):
                 meta[key].append(item[2:].strip().strip("'\""))
             continue
+        if line.lstrip().startswith("#"):
+            continue
         k, _, v = line.partition(":")
-        key, v = k.strip(), v.strip()
+        key, v = k.strip().lower(), v.strip()
+        if key == "agents" and isinstance(meta.get("agents"), list):
+            if v.startswith("[") and v.endswith("]"):
+                meta["agents"] += [x.strip().strip("'\"") for x in v[1:-1].split(",") if x.strip()]
+            elif v:
+                meta["agents"] += [x.strip() for x in v.split(",") if x.strip()]
+            continue
         if not v:
             meta[key] = []  # a block list may follow
         elif v.startswith("[") and v.endswith("]"):
@@ -202,7 +211,8 @@ def read(name: str, lead: str) -> dict[str, Any]:
     meta, body = parse(text)
     if not _visible(meta, lead):
         raise MemoryError_(f"no note {name!r}")
-    return {"name": p.stem, "meta": meta, "body": redact(body), "sha": _sha(text)}
+    safe_meta = {k: ([redact(str(x)) for x in v] if isinstance(v, list) else redact(str(v))) for k, v in meta.items()}
+    return {"name": p.stem, "meta": safe_meta, "body": redact(body), "sha": _sha(text)}
 
 
 def search(query: str, lead: str, limit: int = 20) -> list[dict[str, Any]]:

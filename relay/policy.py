@@ -15,7 +15,8 @@ import re
 import sys
 from typing import Any
 
-from .util import configure_stdio, is_within, norm_path, paths_overlap, policy_path, read_json, write_json
+from .util import (configure_stdio, is_network_path, is_within, norm_path, paths_overlap, policy_path,
+                   read_json, write_json)
 
 LEVELS = ("light", "std", "deep")
 # Which agent leads (calls relay_ask). A peer that is the lead's own runtime is not offered to it.
@@ -200,7 +201,7 @@ def parse_payload(payload: dict[str, Any], agent: str) -> tuple[str, list[str], 
         args = tc.get("args") if isinstance(tc.get("args"), dict) else {}
         for key, val in args.items():
             k = key.lower()
-            if isinstance(val, str) and val.strip() and ("path" in k or k in ("file", "targetfile", "filename")):
+            if isinstance(val, str) and val.strip() and (any(w in k for w in ("path", "dir", "root", "file", "uri"))):
                 paths.append(val.strip())
         if name in ("run_command", "send_command_input"):
             command = str(args.get("CommandLine") or args.get("Input") or args.get("command") or args.get("input") or "")
@@ -246,11 +247,18 @@ def decide_delegated(agent: str, name: str, paths: list[str], command: str, arti
     mode = os.environ.get("RELAY_MODE", "ro")
     scope = [norm_path(p) for p in os.environ.get("RELAY_SCOPE", "").split(os.pathsep) if p.strip()]
     art = norm_path(artifact) if artifact else ""
+    for p in paths:  # before any resolving: resolving a network path would contact the host
+        if is_network_path(p):
+            return False, f"Blocked by agent-relay: network paths ({p}) are not allowed. Work with local files."
     protected = protected_paths()
     norm = [norm_path(p) for p in paths]
     for p in norm:
         if any(is_within(p, x) for x in protected):
             return False, f"Blocked by agent-relay: {p} is a protected path (secrets / agent configs). Do not access it."
+        if not is_write_tool(name, agent) and any(is_within(x, p) and x != p for x in protected):
+            # a folder that contains a protected one: listing or searching it would reach inside
+            return False, (f"Blocked by agent-relay: {p} contains a protected path. "
+                           "Work inside the project folder instead.")
     if command:
         hit = _mentions_protected(command, protected)
         if hit:
@@ -308,6 +316,8 @@ def check_search(payload: dict[str, Any]) -> tuple[bool, str]:
     ti = payload.get("tool_input") if isinstance(payload.get("tool_input"), dict) else {}
     cwd = str(payload.get("cwd") or os.getcwd())
     root = os.path.expanduser(str(ti.get("path") or cwd))
+    if is_network_path(root):
+        return False, "Blocked by agent-relay: network paths are not allowed. Search local files."
     root = norm_path(root if os.path.isabs(root) else os.path.join(cwd, root))
     for x in protected_paths():
         if paths_overlap(root, x):
@@ -322,8 +332,19 @@ def check_search(payload: dict[str, Any]) -> tuple[bool, str]:
     return True, ""
 
 
+MCP_TOOL_NAMES = {"call_mcp_tool", "list_resources", "read_resource", "mcp_call", "use_mcp_tool"}
+
+
+def is_mcp_tool(name: str) -> bool:
+    low = name.lower()
+    return low in MCP_TOOL_NAMES or low.startswith("mcp__") or low.startswith("mcp_")
+
+
 def check(payload: dict[str, Any], agent: str) -> tuple[bool, str]:
     name, paths, command, artifact = parse_payload(payload, agent)
+    if os.environ.get("RELAY_ACTIVE") == "1" and is_mcp_tool(name):
+        # A peer inherits the user's MCP servers (relay itself, smart-home, mail...). None of them are for it.
+        return False, "Blocked by agent-relay: MCP tools are not available to relay sub-agents. Use your file tools."
     if os.environ.get("RELAY_ACTIVE") == "1" and agent == "claude" and name in SEARCH_TOOLS:
         ok, why = check_search(payload)
         if not ok:

@@ -7,16 +7,17 @@
 <h3 align="center">위임 도구는 모델 이름을 박아 두고, 새 모델이 나온 주에 바로 낡습니다.<br>agent-relay는 그걸 알아채고 스스로 갈아탑니다.</h3>
 
 <p align="center">
-Claude Code가 다른 회사 모델에게 두 번째 의견을 묻고, 큰 파일 읽기·잡일은 Antigravity와 OpenCode에 맡기게 해 주는 MCP 서버입니다.<br>
-맡길 때마다 그만한 값을 했는지 기록하고, 더 나은 모델이 나오면 스스로 갈아탑니다.
+Claude Code, Antigravity, OpenCode를 한 팀으로 묶는 MCP 서버입니다. 어느 쪽으로 지휘하든 다른 회사 모델에게 두 번째 의견을 묻고<br>
+큰 파일 읽기·잡일을 넘길 수 있습니다. 지침은 모두가 함께 쓰고, 맡길 때마다 값을 했는지 기록하며, 더 나은 모델이 나오면 스스로 갈아탑니다.
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/python-3.11%2B-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.11+">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-4c4c4c?style=for-the-badge" alt="Windows, macOS, Linux">
   <img src="https://img.shields.io/badge/MCP-server-111111?style=for-the-badge" alt="MCP server">
-  <img src="https://img.shields.io/badge/Claude%20Code-lead-D97757?style=for-the-badge&logo=claude&logoColor=white" alt="Claude Code">
-  <img src="https://img.shields.io/badge/Antigravity%20%C2%B7%20OpenCode-peers-4285F4?style=for-the-badge&logo=google&logoColor=white" alt="Antigravity, OpenCode">
+  <img src="https://img.shields.io/badge/Claude%20Code-lead%20or%20peer-D97757?style=for-the-badge&logo=claude&logoColor=white" alt="Claude Code: lead or peer">
+  <img src="https://img.shields.io/badge/Antigravity-lead%20or%20peer-4285F4?style=for-the-badge&logo=google&logoColor=white" alt="Antigravity: lead or peer">
+  <img src="https://img.shields.io/badge/OpenCode-peer-128a6b?style=for-the-badge" alt="OpenCode: peer">
   <br>
   <a href="https://github.com/hyeok-yoo/agent-relay/actions/workflows/test.yml"><img src="https://img.shields.io/github/actions/workflow/status/hyeok-yoo/agent-relay/test.yml?branch=main&style=for-the-badge&label=tests" alt="Tests"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm%20NC%201.0-2ea44f?style=for-the-badge" alt="License"></a>
@@ -65,6 +66,7 @@ Claude Code를 하루 종일 쓰면서 계속 걸리는 게 두 가지 있었습
 ## 기능
 
 - **모든 에이전트가 같은 지침을 씁니다.** 규칙은 한 번만 쓰면 됩니다. Claude Code의 `CLAUDE.md`, Antigravity 규칙, OpenCode의 `AGENTS.md`를 relay가 하나로 맞추고, 어느 파일을 고쳐도 나머지에 반영합니다. 에이전트마다 다른 부분은 `<!-- only: claude -->` 블록에 넣습니다. 두 곳을 동시에 다르게 고치면 덮어쓰지 않고 알려 줍니다. 직접 켜기 전에는 꺼져 있습니다.
+- **Claude Code로도, Antigravity로도 지휘합니다.** 서로가 서로의 피어입니다. Antigravity는 Claude Code에게 리뷰나 꼼꼼한 수정을 맡기고(Claude 요금제로 백그라운드 실행), Claude Code는 Gemini에게 묻습니다. OpenCode 무료 모델은 양쪽의 잡일을 받습니다. 자기 자신은 피어 목록에 뜨지 않습니다.
 - **다른 회사 모델의 두 번째 의견.** Claude가 자기 계획이나 diff를 Gemini 같은 피어에게 독립 검토로 보내고, 지적을 코드와 맞춰 본 뒤 맞는 것만 반영합니다. 평가가 쌓이면 어떤 일에 두 번째 의견이 값을 하는지 보입니다.
 - **모델 추적과 자동 교체.** 약 20시간마다 `agy models`, `opencode models`, 공개 점수를 비교합니다. 모델 토큰은 쓰지 않습니다. 다음 세션이 시작될 때 Claude가 바뀐 점을 보고, 더 나은 모델이 있으면 `relay_config`로 `light`/`std`/`deep` 배정을 옮깁니다. `auto`·`ask`·`off` 중에서 고를 수 있습니다.
 - **위임 손익 기록.** 작업마다 아낀 토큰과 든 토큰을 남깁니다. Claude가 결과를 평가하고, 손해 보는 유형의 작업은 더 맡기지 말라고 알려 줍니다.
@@ -81,7 +83,7 @@ Claude Code를 하루 종일 쓰면서 계속 걸리는 게 두 가지 있었습
 
 ## 설치
 
-Python 3.11 이상, Claude Code, 그리고 `agy`와 `opencode` 중 하나 이상이 필요합니다. pip로 따로 설치할 패키지는 없습니다.
+Python 3.11 이상과 `claude`, `agy`, `opencode` 중 두 개 이상이 필요합니다. Antigravity와 OpenCode 무료 모델만 있어도 됩니다. pip로 따로 설치할 패키지는 없습니다.
 
 ```bash
 git clone https://github.com/hyeok-yoo/agent-relay
@@ -90,7 +92,7 @@ python3 relay_entry.py install      # Windows: python relay_entry.py install
 python3 relay_entry.py doctor
 ```
 
-`doctor`에서 `[OK]`가 나오면 끝입니다. Claude Code 세션을 새로 열고 큰 일을 시켜 보십시오. 대시보드는 `python3 relay_entry.py dashboard`로 엽니다.
+`doctor`에서 `[OK]`가 나오면 끝입니다. Claude Code나 Antigravity 세션을 새로 열고 큰 일을 시켜 보십시오. 대시보드는 `python3 relay_entry.py dashboard`로 엽니다.
 
 - `install`은 건드리는 설정 파일을 모두 백업하고, 읽을 수 없는 파일은 손대지 않습니다. `install --remove`로 되돌립니다.
 - `autostart`는 로그인할 때 데몬을 띄웁니다. Windows 시작프로그램, macOS LaunchAgent, Linux XDG를 씁니다.
@@ -124,7 +126,8 @@ relay_config set limits.idle_timeout_min 20
 
 ```mermaid
 flowchart LR
-  C["Claude Code (지휘)"] -->|"MCP 도구"| D["relay 데몬, 127.0.0.1"]
+  C["지휘: Claude Code 또는 Antigravity"] -->|"MCP 도구"| D["relay 데몬, 127.0.0.1"]
+  D -->|"claude -p, 백그라운드"| CP["피어로 쓰는 Claude Code"]
   D -->|"ACP over stdio"| A["agy acp (Antigravity)"]
   D -->|"로컬 HTTP"| O["opencode serve"]
   A -->|"생각, 도구, 응답"| D
@@ -142,6 +145,9 @@ flowchart LR
 - **저장 위치.** 데이터는 전부 `~/.agent-relay`에 있습니다(SQLite, 로그, `policy.json`). 비밀값은 소유자만 읽을 수 있게 저장하고, 저장되는 결과에서는 가립니다.
 
 ## 자주 묻는 것
+
+**Antigravity(와 OpenCode)만 쓰는데 써도 되나요?**
+됩니다. `install`이 Antigravity에도 relay를 등록하므로 Antigravity가 지휘합니다. 잡일은 OpenCode 무료 모델에, Claude Code가 있으면 Claude에게도 넘깁니다. 공용 지침, 모델 추적, 한도 차단, 대시보드는 똑같이 동작합니다.
 
 **Antigravity 약관상 괜찮나요?**
 네. 2026년 12월에 바뀐 약관은 수정하지 않은 하네스를 ACP로 감싸 쓰거나 다른 에이전트의 하위 에이전트로 부르는 걸 명시적으로 허용합니다. agent-relay는 공식 실행 환경 밖에서 자격증명을 쓰지 않고, 모델만 중계하는 프록시로 쓰지 않으며, 이용권을 여러 사람이 나눠 쓰지 않습니다. 약관은 바뀔 수 있으니 직접 한번 확인해 주십시오.

@@ -58,6 +58,16 @@ def write_private(path: pathlib.Path, text: str) -> None:
     os.replace(tmp, path)
 
 
+def console_python() -> str:
+    """Interpreter for hook commands. pythonw.exe (used for the hidden daemon) has no stdout, so a guard started
+    with it could never deliver a deny; always use the console python next to it."""
+    import sys
+    exe = pathlib.Path(sys.executable)
+    if exe.name.lower() == "pythonw.exe" and exe.with_name("python.exe").exists():
+        return str(exe.with_name("python.exe"))
+    return sys.executable
+
+
 def entry_cmd() -> str:
     """Shell command prefix that runs this install's launcher."""
     return f'python "{ENTRY.as_posix()}"'

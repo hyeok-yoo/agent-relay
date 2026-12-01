@@ -1,4 +1,4 @@
-"""Estimate how much of the lead Claude's quota a delegation actually saved.
+"""Estimate how much of the lead agent's quota a delegation actually saved.
 
 Delegation never lowers TOTAL tokens (the peer reads the same material plus ~18k of its own system
 prompt); it only moves load off Claude's quota. So the number that matters is Claude-side:
@@ -23,7 +23,7 @@ CALL_OVERHEAD = 400
 FIXED_REREAD = 0.5
 # Conservative first-turn context baselines (system prompt + tools). They only move DOWN, to the
 # smallest first-turn context ever observed, so early savings are under- rather than over-stated.
-DEFAULT_BASELINE = {"gemini": 20000, "agy-claude": 20000, "opencode": 18500}
+DEFAULT_BASELINE = {"gemini": 20000, "agy-claude": 20000, "opencode": 18500, "claude": 14000}
 
 
 def est_tokens(text: str) -> int:

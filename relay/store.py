@@ -84,10 +84,13 @@ class Store:
     # -- sessions ----------------------------------------------------------------------------------
     def find_session(self, peer: str, claude_session: str, label: str, cwd: str, idle_hours: float) -> dict[str, Any] | None:
         """Same Claude session + label, or (after a Claude restart) same cwd + label used recently."""
-        row = self._one("SELECT * FROM sessions WHERE peer=? AND claude_session=? AND label=? AND status!='closed' ORDER BY updated DESC LIMIT 1",
-                        (peer, claude_session, label))
-        if row:
-            return row
+        # The same label in another folder is another conversation (a resumed peer would work in the wrong place).
+        # Leads without a session id (Antigravity, CLI) fall through to the cwd + recent rule.
+        if claude_session:
+            row = self._one("SELECT * FROM sessions WHERE peer=? AND claude_session=? AND label=? AND cwd=? AND status!='closed' "
+                            "ORDER BY updated DESC LIMIT 1", (peer, claude_session, label, os.path.abspath(cwd)))
+            if row:
+                return row
         return self._one("SELECT * FROM sessions WHERE peer=? AND label=? AND cwd=? AND status!='closed' AND updated>? ORDER BY updated DESC LIMIT 1",
                          (peer, label, os.path.abspath(cwd), time.time() - idle_hours * 3600))
 

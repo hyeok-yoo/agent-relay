@@ -5,22 +5,23 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
 import subprocess
 import threading
 import time
 import traceback
 from typing import Any
 
-from . import acp, limits, opencode, savings
-from .policy import LEVELS, load_policy, opencode_allowed, resolve_agy_model
+from . import acp, claude_peer, limits, opencode, savings
+from .policy import LEAD_NAME, LEAD_OWN, LEADS, LEVELS, load_policy, opencode_allowed, resolve_agy_model
 from .store import Store
-from .util import Watch, data_dir, is_within, norm_path, redact, user_env
+from .util import Watch, data_dir, is_within, norm_path, paths_overlap, redact, user_env
 
-PEERS = ("gemini", "agy-claude", "opencode")
+PEERS = ("gemini", "agy-claude", "opencode", "claude")
 CATEGORIES = ("review", "research", "read", "code", "test", "docs", "plan", "other")
 
 PEER_HEADER = (
-    "[relay] You are a sub-agent of Claude Code (the lead). Protocol: terse English, findings first, no preamble, "
+    "[relay] You are a sub-agent of {lead} (the lead). Protocol: terse English, findings first, no preamble, "
     "no questions back (state assumptions). End every reply with two lines: `FILES: <files you changed or none>` "
     "and `OPEN: <unresolved issues or none>`.")
 
@@ -53,6 +54,7 @@ class Engine:
         self.store = store or Store()
         self.agy = acp.AgyBackend()
         self.oc = opencode.OpenCodeBackend()
+        self.cc = claude_peer.ClaudeBackend()
         self._session_locks: dict[str, threading.Lock] = {}
         self._guard = threading.Lock()
         self._agy_lock = threading.Lock()  # one Antigravity turn at a time
@@ -216,6 +218,14 @@ class Engine:
         g = pol["gates"]
         if peer == "opencode":
             return
+        if peer == "claude":
+            if not claude_peer.available():
+                raise RelayError("claude peer refused: the claude CLI is not on PATH.")
+            cap = int((pol.get("claude") or {}).get("max_jobs_per_day", 20))
+            day = time.mktime(time.localtime()[:3] + (0, 0, 0, 0, 0, -1))  # since local midnight, like Antigravity
+            if self.store.count_jobs(("claude",), day) >= cap:
+                raise RelayError(f"claude peer refused: daily cap {cap} reached (claude.max_jobs_per_day).")
+            return
         self._check_suspended()
         use = self.agy_usage(pol)
         if use["today"] >= use["max"]:
@@ -241,6 +251,9 @@ class Engine:
 
     def _resolve(self, peer: str, level: str, pol: dict[str, Any]) -> tuple[str, str]:
         """Return (model, variant). Variant only applies to opencode; agy encodes effort in the model id."""
+        if peer == "claude":
+            c = pol.get("claude") or {}
+            return str(c.get(level) or c.get("std") or "opus"), str((c.get("effort") or {}).get(level) or "high")
         if peer in ("gemini", "agy-claude"):
             avail = set(self.store.kv_get("agy_models") or [])
             return resolve_agy_model(peer, level, pol, avail or None), ""
@@ -270,6 +283,11 @@ class Engine:
         peer = str(a.get("peer") or "gemini")
         if peer not in PEERS:
             raise RelayError(f"peer must be one of {PEERS}")
+        lead = str(a.get("lead") or "claude")
+        if lead not in LEADS:
+            raise RelayError(f"lead must be one of {LEADS}")
+        if peer in LEAD_OWN[lead]:
+            raise RelayError(f"{peer} is {LEAD_NAME[lead]} itself; use your own subagents or another peer.")
         if peer not in (pol.get("peers") or {}).get("enabled", PEERS):
             raise RelayError(f"{peer} is disabled in settings (peers.enabled). Do it yourself or use an enabled peer.")
         level = str(a.get("level") or "std")
@@ -292,10 +310,18 @@ class Engine:
         label = str(a.get("label") or "main").strip()[:60]
         category = str(a.get("category") or "other")
         claude_session = str(a.get("claude_session") or "")
+        if mode == "rw":
+            want = [norm_path(os.path.join(cwd, s)) for s in scope]
+            for lk in self.store.active_locks():
+                if any(paths_overlap(w, lk["path_norm"]) for w in want):
+                    raise RelayError(f"{lk['path_raw']} is being edited by job {lk['job_id']} ({lk['owner']}); "
+                                     "wait for it or pick a scope that does not overlap.")
         self._gate(peer, pol)
         model, variant = self._resolve(peer, level, pol)
         if a.get("model"):
             model = str(a["model"])
+            if model.startswith("-") or not re.fullmatch(r"[A-Za-z0-9._:/@\[\]#-]+", model):
+                raise RelayError(f"model {model!r} is not a valid model id")
             if peer == "opencode" and not opencode_allowed(model, pol):
                 raise RelayError(f"{model} is not allowed (not on the opencode allowlist, or trains on or logs your data)")
 
@@ -308,46 +334,52 @@ class Engine:
 
         jid = self.store.create_job(sess["id"], peer, mode, level, model, prompt, category)
         t = threading.Thread(target=self._run_job, name=f"job-{jid}", daemon=True,
-                             args=(jid, sess, peer, mode, scope, model, variant, prompt, cwd, _max_s(a, pol), pol))
+                             args=(jid, sess, peer, mode, scope, model, variant, prompt, cwd, _max_s(a, pol), pol),
+                             kwargs={"lead": lead})
         t.start()
         return {"job_id": jid, "session_id": sess["id"], "peer": peer, "model": model + (f"#{variant}" if variant else ""),
                 "label": label, "new_session": sess["turns"] == 0}
 
     def _run_job(self, jid: str, sess: dict[str, Any], peer: str, mode: str, scope: list[str], model: str,
                  variant: str, prompt: str, cwd: str, timeout: float, pol: dict[str, Any],
-                 author: str = "claude") -> None:
+                 author: str = "claude", lead: str = "claude") -> None:
         sid = sess["id"]
         sess = self.store.get_session(sid) or sess  # fresh remote_id/turns if a queued turn ran first
         # one turn at a time per conversation, and one Antigravity turn at a time overall
-        with self._slock(sid), (contextlib.nullcontext() if peer == "opencode" else self._agy_lock):
+        with self._slock(sid), (contextlib.nullcontext() if peer in ("opencode", "claude") else self._agy_lock):
             self.store.update_job(jid, status="running", started=time.time())
             self.store.update_session(sid, status="busy")
             self._event("job_start", job=jid, session=sid, peer=peer)
             abs_scope = [os.path.abspath(os.path.join(cwd, s)) for s in scope]
             if mode == "rw":
-                self.store.add_locks(jid, peer, abs_scope, ttl=(timeout or 24 * 3600) + 120)
+                # lock owner must differ from the interactive agent name, or that agent could edit the scope
+                self.store.add_locks(jid, "claude-peer" if peer == "claude" else peer, abs_scope,
+                                     ttl=(timeout or 24 * 3600) + 120)
             touch = str(data_dir() / "outputs" / f"{jid}.touch")
             os.makedirs(os.path.dirname(touch), exist_ok=True)
             before = _git_status(cwd) if mode == "rw" else None
             first = (sess.get("turns") or 0) == 0
             text = prompt
             if first:
-                text = f"{PEER_HEADER}\n\n{prompt}"
+                text = PEER_HEADER.replace("{lead}", LEAD_NAME.get(lead, lead)) + f"\n\n{prompt}"
             if mode == "rw":
                 text += f"\n\n[relay] EDIT MODE. You may modify only: {'; '.join(scope)}. No git commit/push."
             if author == "claude":
-                self.store.add_message(sid, "claude", prompt, jid, {"mode": mode, "model": model})
+                self.store.add_message(sid, "claude", prompt, jid, {"mode": mode, "model": model, "lead": lead})
             watch = Watch(float(pol["limits"]["idle_timeout_min"]) * 60, timeout)
             act = lambda k, d: self.record(jid, k, d)  # noqa: E731
             try:
-                if peer == "opencode":
+                if peer == "claude":
+                    out = self.cc.run(sess.get("remote_id"), cwd, model, variant, text, watch, mode, abs_scope, touch,
+                                      on_event=act)
+                elif peer == "opencode":
                     out = self.oc.run(sess.get("remote_id"), cwd, model, variant, text, watch, mode, scope,
                                       title=f"relay:{sess.get('label')}", on_event=act)
                 else:
                     self._check_suspended()
                     out = self.agy.run(sess.get("remote_id"), cwd, model, text, watch, mode, abs_scope, touch,
                                        on_event=act)
-                if peer != "opencode" and len(out.get("text") or "") < 600:  # long replies may quote such text
+                if peer not in ("opencode", "claude") and len(out.get("text") or "") < 600:  # long replies may quote such text
                     acp.check_suspended(out.get("text") or "")
                 changed = self._changes(cwd, before, touch, out.get("tools") or [], scope)
                 result = redact(out.get("text") or "")
@@ -372,7 +404,7 @@ class Engine:
                 self._event("job_done", job=jid, session=sid)
             except Exception as exc:  # noqa: BLE001 - report every failure to Claude
                 msg = f"{type(exc).__name__}: {exc}"
-                if peer != "opencode" and not isinstance(exc, RelayError) and acp.SUSPENDED_RE.search(msg):
+                if peer not in ("opencode", "claude") and not isinstance(exc, RelayError) and acp.SUSPENDED_RE.search(msg):
                     self._suspend(" ".join(str(exc).split())[:300])
                 self.store.add_message(sid, "system", f"error: {msg}", jid)
                 self.store.update_session(sid, status="idle")
@@ -467,9 +499,9 @@ class Engine:
         pol = load_policy()
         self.store.add_message(sid, "user", text)
         model, variant = sess["model"], ""
-        if sess["peer"] == "opencode":
-            _, variant = self._resolve("opencode", "std", pol)
-        prompt = f"[relay] Message from the human user (not Claude): {text}"
+        if sess["peer"] in ("opencode", "claude"):
+            _, variant = self._resolve(sess["peer"], "std", pol)
+        prompt = f"[relay] Message from the human user (not the lead agent): {text}"
         jid = self.store.create_job(sid, sess["peer"], "ro", "std", model, prompt, "other")
         threading.Thread(target=self._run_job, daemon=True,
                          args=(jid, sess, sess["peer"], "ro", [], model, variant, prompt, sess["cwd"],
@@ -477,5 +509,6 @@ class Engine:
         return {"job_id": jid}
 
     def close(self) -> None:
+        self.cc.close()
         self.agy.close()
         self.oc.close()

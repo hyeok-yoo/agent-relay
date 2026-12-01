@@ -15,18 +15,29 @@ import re
 import sys
 from typing import Any
 
-from .util import configure_stdio, is_within, norm_path, policy_path, read_json, write_json
+from .util import configure_stdio, is_within, norm_path, paths_overlap, policy_path, read_json, write_json
 
 LEVELS = ("light", "std", "deep")
+# Which agent leads (calls relay_ask). A peer that is the lead's own runtime is not offered to it.
+LEADS = ("claude", "antigravity")
+LEAD_NAME = {"claude": "Claude Code", "antigravity": "Antigravity"}
+LEAD_OWN = {"claude": {"claude"}, "antigravity": {"gemini"}}
 
 DEFAULT_POLICY: dict[str, Any] = {
-    "peers": {"enabled": ["gemini", "agy-claude", "opencode"]},
+    "peers": {"enabled": ["gemini", "agy-claude", "opencode", "claude"]},
     "models": {"on_change": "auto"},  # auto: the lead Claude reviews new models and re-routes by itself
     "gemini": {
         "light": "gemini-4-neon-low",
         "std": "gemini-4-neon-high",
         "deep": "gemini-4-neon-xhigh",
         "deep_fallback": "gemini-4-neon-high",
+    },
+    "claude": {                 # Claude Code run headless (`claude -p`) on your own Claude plan; for non-Claude leads
+        "light": "sonnet",      # aliases follow the newest Sonnet/Opus without edits
+        "std": "opus",
+        "deep": "opus",
+        "effort": {"light": "high", "std": "high", "deep": "xhigh"},
+        "max_jobs_per_day": 20,
     },
     "agy-claude": {
         "light": "claude-sonnet-5-5-high",
@@ -194,7 +205,7 @@ def parse_payload(payload: dict[str, Any], agent: str) -> tuple[str, list[str], 
     else:
         name = str(payload.get("tool_name") or "")
         ti = payload.get("tool_input") if isinstance(payload.get("tool_input"), dict) else {}
-        for key in ("file_path", "notebook_path"):
+        for key in ("file_path", "notebook_path", "path"):  # path: Grep/Glob search roots
             v = ti.get(key)
             if isinstance(v, str) and v.strip():
                 paths.append(v.strip())
@@ -202,6 +213,7 @@ def parse_payload(payload: dict[str, Any], agent: str) -> tuple[str, list[str], 
             command = str(ti.get("command") or "")
         artifact = ""
     cwd = str(payload.get("cwd") or "")
+    paths = [os.path.expanduser(p) for p in paths]  # tools expand ~ themselves; the guard must see the same file
     paths = [p if os.path.isabs(p) or not cwd else os.path.join(cwd, p) for p in paths]
     return name, paths, command, artifact
 
@@ -282,8 +294,37 @@ def decide_interactive(agent: str, name: str, paths: list[str]) -> tuple[bool, s
     return True, ""
 
 
+SEARCH_TOOLS = {"Grep", "Glob"}
+BAD_PATTERN_RE = re.compile(r"(^|[\\/])\.\.([\\/]|$)|^[~/\\]|^[A-Za-z]:")
+
+
+def check_search(payload: dict[str, Any]) -> tuple[bool, str]:
+    """Grep/Glob read everything under a root: refuse roots that contain a protected path, and patterns that
+    climb out of the root."""
+    from .util import protected_paths
+    ti = payload.get("tool_input") if isinstance(payload.get("tool_input"), dict) else {}
+    cwd = str(payload.get("cwd") or os.getcwd())
+    root = os.path.expanduser(str(ti.get("path") or cwd))
+    root = norm_path(root if os.path.isabs(root) else os.path.join(cwd, root))
+    for x in protected_paths():
+        if paths_overlap(root, x):
+            return False, (f"Blocked by agent-relay: searching {root} would reach a protected path ({x}). "
+                           "Search inside the project folder instead.")
+    for key in ("pattern", "glob"):
+        v = ti.get(key)
+        if key == "pattern" and payload.get("tool_name") == "Grep":
+            continue  # Grep's pattern is a regex, not a path
+        if isinstance(v, str) and BAD_PATTERN_RE.search(v.strip()):
+            return False, "Blocked by agent-relay: file patterns must stay relative to the search folder (no .., ~ or absolute paths)."
+    return True, ""
+
+
 def check(payload: dict[str, Any], agent: str) -> tuple[bool, str]:
     name, paths, command, artifact = parse_payload(payload, agent)
+    if os.environ.get("RELAY_ACTIVE") == "1" and agent == "claude" and name in SEARCH_TOOLS:
+        ok, why = check_search(payload)
+        if not ok:
+            return ok, why
     if os.environ.get("RELAY_ACTIVE") == "1":
         return decide_delegated(agent, name, paths, command, artifact)
     return decide_interactive(agent, name, paths)

@@ -16,6 +16,7 @@ ENTRY = ROOT / "relay_entry.py"
 CLAUDE_GUARD_MATCHER = "Edit|Write|MultiEdit|NotebookEdit"
 AGY_GUARD_MATCHER = ".*"  # every tool: reads are checked too (protected paths) inside relay-spawned peers
 AGY_HOOK_GROUP = "agent-relay-guard"
+AGY_BRIEF_GROUP = "agent-relay-brief"
 V2_MARKERS = ("claude_agy_bridge", "peer_lock_guard")
 MARKER = "relay_entry.py"
 
@@ -52,7 +53,8 @@ def _write(path: pathlib.Path, data: dict[str, Any]) -> None:
 
 
 def _py() -> str:
-    return sys.executable
+    from .util import console_python
+    return console_python()
 
 
 def _cmd(*args: str) -> str:
@@ -71,8 +73,8 @@ def _guard_cmd() -> str:
     return f'[ ! -e "{str(lock_flag()).replace(chr(92), "/")}" ] || ' + _bash_cmd("guard", "--agent", "claude")
 
 
-def _mcp_entry() -> dict[str, Any]:
-    return {"command": _py(), "args": [str(ENTRY), "mcp"]}
+def _mcp_entry(lead: str = "claude") -> dict[str, Any]:
+    return {"command": _py(), "args": [str(ENTRY), "mcp", "--lead", lead]}
 
 
 def _is_v2(entry: Any) -> bool:
@@ -138,22 +140,29 @@ def install(remove_only: bool = False) -> list[str]:
     if remove_only:
         ms.pop("relay", None)
     else:
-        ms["relay"] = _mcp_entry()
+        ms["relay"] = _mcp_entry("antigravity")
         done.append(f"Antigravity MCP relay -> {mp}")
     _write(mp, md)
 
     hd = _read(hp)
     entry = None if remove_only else {"matcher": AGY_GUARD_MATCHER, "hooks": [
         {"type": "command", "command": _cmd("guard", "--agent", "agy"), "timeout": 5}]}
+    brief = None if remove_only else {"type": "command", "command": _cmd("brief", "--lead", "antigravity"), "timeout": 10}
     if isinstance(hd.get("hooks"), dict):
         hd["hooks"]["PreToolUse"] = _clean_hook_list(hd["hooks"].get("PreToolUse") or [], entry)
+        hd["hooks"]["SessionStart"] = _clean_hook_list(hd["hooks"].get("SessionStart") or [],
+                                                       {"hooks": [brief]} if brief else None)
+        for k in [k for k, v in hd["hooks"].items() if v == []]:
+            hd["hooks"].pop(k)
     else:
         for g in [g for g, v in hd.items() if _is_v2(v) or _is_ours(v)]:
             hd.pop(g)
         if entry:
             hd[AGY_HOOK_GROUP] = {"PreToolUse": [entry]}
+        if brief:
+            hd[AGY_BRIEF_GROUP] = {"SessionStart": [brief]}
     _write(hp, hd)
-    done.append(f"Antigravity guard hook -> {hp}")
+    done.append(f"Antigravity hooks (guard, SessionStart brief) -> {hp}")
     return done
 
 
@@ -182,7 +191,7 @@ def _run_hook(label: str, cmd: str) -> str:
 def doctor() -> list[str]:
     import shutil as sh
     lines = []
-    for exe in ("agy", "opencode", "git"):
+    for exe in ("agy", "opencode", "claude", "git"):
         lines.append(f"[{'OK' if sh.which(exe) else 'MISSING'}] {exe} on PATH")
     cj, sp = claude_paths()
     lines.append(f"[{'OK' if 'relay' in (_read(cj).get('mcpServers') or {}) else 'MISSING'}] Claude MCP relay")
@@ -199,5 +208,8 @@ def doctor() -> list[str]:
     if not gem.exists():
         lines.append(f"[WARN] {gem} not found: Antigravity has not run on this machine yet, or keeps its config elsewhere")
     lines.append(f"[{'OK' if _is_ours(_read(hp)) else 'MISSING'}] Antigravity guard hook ({hp})")
+    agy_mcp = (_read(mp).get("mcpServers") or {}).get("relay") or {}
+    lines.append(f"[{'OK' if 'antigravity' in (agy_mcp.get('args') or []) else 'MISSING'}] Antigravity MCP relay as lead ({mp})")
+    lines.append(f"[{'OK' if '--lead antigravity' in json.dumps(_read(hp)) else 'MISSING'}] Antigravity SessionStart brief hook")
     lines.append(f"[{'WARN' if _is_v2(_read(hp)) else 'OK'}] no v2 hook left in Antigravity hooks")
     return lines

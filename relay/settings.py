@@ -24,8 +24,10 @@ def _s(key: str, typ: str, desc: str, desc_ko: str, *, lo: float | None = None, 
 MODEL = "Model id as listed by `agy models` (see relay_registry). "
 SCHEMA: list[dict[str, Any]] = [
     # -- which peers exist at all
-    _s("peers.enabled", "list", "Peers relay_ask may use. Remove one to refuse all delegation to it.",
-       "위임을 허용할 피어 목록. 빼면 그 피어로는 위임하지 않습니다.", enum=["gemini", "agy-claude", "opencode"]),
+    _s("peers.enabled", "list", "Peers relay_ask may use. Remove one to refuse all delegation to it. A peer that is "
+       "the calling agent itself (claude for Claude Code, gemini for Antigravity) is never offered to it.",
+       "위임을 허용할 피어 목록. 빼면 그 피어로는 위임하지 않습니다. 지휘하는 에이전트 자신(Claude Code에는 claude, "
+       "Antigravity에는 gemini)은 목록에 있어도 쓰지 않습니다.", enum=["gemini", "agy-claude", "opencode", "claude"]),
     _s("models.on_change", "enum",
        "What happens when new or changed models are detected. auto = the lead Claude reviews them at the next session "
        "start, re-routes levels to better models via relay_config and reports one line; ask = it only mentions the change "
@@ -51,6 +53,16 @@ SCHEMA: list[dict[str, Any]] = [
        "agy-claude 한도 값의 재사용 시간.", lo=0.1, hi=48, unit="h"),
     _s("antigravity.models_max_age_days", "float", "How often the model list (`agy models`) is re-read.",
        "Antigravity 모델 목록을 다시 읽는 주기.", lo=1, hi=60, unit="days"),
+    _s("claude.light", "str", "Claude Code model for level=light (alias like sonnet/opus or a full model id).",
+       "claude 피어 light 레벨 모델(sonnet/opus 같은 별칭 또는 전체 모델 ID)."),
+    _s("claude.std", "str", "Claude Code model for level=std.", "claude 피어 std 레벨 모델."),
+    _s("claude.deep", "str", "Claude Code model for level=deep.", "claude 피어 deep 레벨 모델."),
+    _s("claude.effort.light", "enum", "Effort for level=light.", "light 레벨 effort.",
+       enum=["low", "medium", "high", "xhigh", "max"]),
+    _s("claude.effort.std", "enum", "Effort for level=std.", "std 레벨 effort.", enum=["low", "medium", "high", "xhigh", "max"]),
+    _s("claude.effort.deep", "enum", "Effort for level=deep.", "deep 레벨 effort.", enum=["low", "medium", "high", "xhigh", "max"]),
+    _s("claude.max_jobs_per_day", "int", "Daily cap on Claude Code peer jobs (they use your Claude plan).",
+       "claude 피어 하루 최대 작업 수(Claude 요금제 한도를 씁니다).", lo=0, hi=500, unit="jobs"),
     # -- time limits
     _s("limits.idle_timeout_min", "float",
        "Cancel a job only when the peer shows NO activity (thought, tool call, text) for this long. Long busy jobs keep running.",

@@ -7,16 +7,18 @@
 <h3 align="center">Delegation tools hard-code model names and go stale the week a new model ships. This one notices and re-routes itself.</h3>
 
 <p align="center">
-An MCP server that gives Claude Code a second opinion from other model families, and hands big reads and chores<br>
-to Antigravity and OpenCode. It keeps score of what each hand-off was worth, and moves to better models when they appear.
+An MCP server that makes Claude Code, Antigravity and OpenCode work as one team. Whichever you lead with gets second opinions<br>
+from other model families and hands off big reads and chores. All of them share one set of instructions, and relay keeps score<br>
+of what each hand-off was worth and moves to better models when they appear.
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/python-3.11%2B-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.11+">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-4c4c4c?style=for-the-badge" alt="Windows, macOS, Linux">
   <img src="https://img.shields.io/badge/MCP-server-111111?style=for-the-badge" alt="MCP server">
-  <img src="https://img.shields.io/badge/Claude%20Code-lead-D97757?style=for-the-badge&logo=claude&logoColor=white" alt="Claude Code">
-  <img src="https://img.shields.io/badge/Antigravity%20%C2%B7%20OpenCode-peers-4285F4?style=for-the-badge&logo=google&logoColor=white" alt="Antigravity and OpenCode">
+  <img src="https://img.shields.io/badge/Claude%20Code-lead%20or%20peer-D97757?style=for-the-badge&logo=claude&logoColor=white" alt="Claude Code: lead or peer">
+  <img src="https://img.shields.io/badge/Antigravity-lead%20or%20peer-4285F4?style=for-the-badge&logo=google&logoColor=white" alt="Antigravity: lead or peer">
+  <img src="https://img.shields.io/badge/OpenCode-peer-128a6b?style=for-the-badge" alt="OpenCode: peer">
   <br>
   <a href="https://github.com/hyeok-yoo/agent-relay/actions/workflows/test.yml"><img src="https://img.shields.io/github/actions/workflow/status/hyeok-yoo/agent-relay/test.yml?branch=main&style=for-the-badge&label=tests" alt="Tests"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm%20NC%201.0-2ea44f?style=for-the-badge" alt="License: PolyForm Noncommercial 1.0.0"></a>
@@ -65,6 +67,7 @@ From my own use so far: 16 delegations. 15 were rated: 12 used as-is, 3 needed f
 ## Features
 
 - **One set of instructions for every agent.** Write your rules once. relay keeps Claude Code's `CLAUDE.md`, Antigravity's rules and OpenCode's `AGENTS.md` in sync, and an edit made in any of them reaches the others. Agent-specific parts go in `<!-- only: claude -->` blocks. Two different edits at once are flagged, never overwritten. Off until you turn it on.
+- **Lead with Claude Code or with Antigravity.** Each gets the other as a peer: Antigravity can ask Claude Code for a review or a careful fix (run headless on your Claude plan), and Claude Code can ask Gemini. OpenCode's free models take chores for either. An agent is never offered itself as a peer.
 - **Second opinions from another model family.** Claude sends its plan or diff to Gemini (or another peer) for an independent review, checks each finding against the code, and keeps what holds up. The ratings show over time where the second opinion is worth asking for.
 - **Model tracking and self re-routing.** A collector diffs `agy models`, `opencode models` and public scores about every 20 hours, without spending model tokens. At the next session start, Claude reviews the change and moves `light` / `std` / `deep` to a better model with `relay_config`. You choose `auto`, `ask` or `off`.
 - **Delegation accounting.** Each job records the tokens it avoided against the tokens it cost. Claude rates the result, and task types that lose are flagged so Claude stops delegating them.
@@ -81,7 +84,7 @@ From my own use so far: 16 delegations. 15 were rated: 12 used as-is, 3 needed f
 
 ## Quick start
 
-You need Python 3.11+, Claude Code, and `agy` and/or `opencode` on `PATH`. Nothing to pip-install.
+You need Python 3.11+ and at least two of `claude`, `agy` and `opencode` on `PATH`. Antigravity with OpenCode's free models is enough. Nothing to pip-install.
 
 ```bash
 git clone https://github.com/hyeok-yoo/agent-relay
@@ -101,7 +104,7 @@ python3 relay_entry.py doctor
 [OK] Antigravity guard hook (~/.gemini/config/hooks.json)
 ```
 
-Then start a new Claude Code session and give it a big job. Open the dashboard with `python3 relay_entry.py dashboard`.
+Then start a new Claude Code or Antigravity session and give it a big job. Open the dashboard with `python3 relay_entry.py dashboard`.
 
 - **Undo:** `install` backs up every config file it touches and refuses to edit one it cannot parse. `install --remove` undoes it.
 - **Background start:** `autostart` starts the daemon at login (Windows Startup, macOS LaunchAgent, Linux XDG).
@@ -141,7 +144,8 @@ Claude compares the new model's public score and family with the current routing
 
 ```mermaid
 flowchart LR
-  C["Claude Code (lead)"] -->|"MCP tools"| D["relay daemon, 127.0.0.1"]
+  C["Lead: Claude Code or Antigravity"] -->|"MCP tools"| D["relay daemon, 127.0.0.1"]
+  D -->|"claude -p, headless"| CP["Claude Code as a peer"]
   D -->|"ACP over stdio"| A["agy acp (Antigravity)"]
   D -->|"local HTTP"| O["opencode serve"]
   A -->|"thoughts, tools, text"| D
@@ -162,7 +166,7 @@ flowchart LR
 
 | Tool | Purpose |
 |---|---|
-| `relay_ask` | Send a task to `gemini`, `opencode` or `agy-claude` at a level |
+| `relay_ask` | Send a task to `gemini`, `claude`, `opencode` or `agy-claude` at a level |
 | `relay_wait` | Get a job's result |
 | `relay_rate` | Record how the result held up (feeds routing) |
 | `relay_status` | Jobs, quotas, scorecard, savings |
@@ -180,6 +184,9 @@ They spend your Claude quota. This sends the work to other quotas, and keeps a r
 
 **Does my code leave my machine?**
 Only through the peers you already use (Antigravity, OpenCode), under their own terms. relay itself talks only to `127.0.0.1`. The optional Artificial Analysis score lookup sends no code, only an API request for public model scores.
+
+**I only use Antigravity (and maybe OpenCode). Is this for me?**
+Yes. `install` registers relay in Antigravity too, so Antigravity leads: it hands chores to OpenCode's free models, and to Claude Code if you have it. Shared instructions, model tracking, quota gates and the dashboard work the same way.
 
 **macOS?**
 CI runs the suite on macOS arm64 and Intel, Windows and Linux. My daily use is on Windows. If `doctor` reports something odd on a Mac, please open an issue.

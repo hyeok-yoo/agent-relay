@@ -20,12 +20,14 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="relay")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("daemon")
-    sub.add_parser("mcp")
+    mp = sub.add_parser("mcp")
+    mp.add_argument("--lead", default="claude", choices=["claude", "antigravity"])
     g = sub.add_parser("guard")
     g.add_argument("--agent", choices=["claude", "agy"], required=True)
     a = sub.add_parser("ask")
     a.add_argument("prompt")
-    a.add_argument("--peer", default="gemini", choices=["gemini", "opencode", "agy-claude"])
+    a.add_argument("--peer", default="gemini", choices=["gemini", "opencode", "agy-claude", "claude"])
+    a.add_argument("--lead", default="claude", choices=["claude", "antigravity"])
     a.add_argument("--cwd", default=os.getcwd())
     a.add_argument("--label", default="main")
     a.add_argument("--level", default="std", choices=["std", "deep", "light"])
@@ -48,7 +50,8 @@ def main(argv: list[str] | None = None) -> int:
     i = sub.add_parser("install")
     i.add_argument("--remove", action="store_true", help="unregister relay (and v2) everywhere")
     sub.add_parser("doctor")
-    sub.add_parser("brief")
+    br = sub.add_parser("brief")
+    br.add_argument("--lead", default="claude", choices=["claude", "antigravity"])
     sec = sub.add_parser("secret", help="store a secret from hidden terminal input (never paste keys into chat)")
     sec.add_argument("name", choices=(["slack"] if HAS_SLACK else []) + ["exaone", "nvidia", "aa"])
     au = sub.add_parser("autostart", help="start the daemon hidden at logon (Windows Startup / macOS LaunchAgent / Linux autostart)")
@@ -76,12 +79,12 @@ def main(argv: list[str] | None = None) -> int:
         return serve()
     if args.cmd == "mcp":
         from .mcp import serve as mcp_serve
-        return mcp_serve()
+        return mcp_serve(args.lead)
     if args.cmd == "guard":
         from .policy import run_guard
         return run_guard(args.agent)
     if args.cmd == "brief":
-        return _brief()
+        return _brief(args.lead)
     if args.cmd == "install":
         from .installer import ConfigUnreadable, install
         try:
@@ -148,7 +151,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd == "ask":
             body = {"peer": args.peer, "prompt": args.prompt, "cwd": os.path.abspath(args.cwd), "label": args.label,
                     "level": args.level, "category": args.category, "edit": args.edit, "scope": args.scope,
-                    "wait": args.wait, "fresh": args.fresh,
+                    "wait": args.wait, "fresh": args.fresh, "lead": args.lead,
                     "claude_session": os.environ.get("CLAUDE_CODE_SESSION_ID", "")}
             _print(api("POST", "/api/ask", body, timeout=args.wait + 60))
         elif args.cmd == "wait":
@@ -275,8 +278,10 @@ def _sync_cmd(args: argparse.Namespace) -> int:
     return 0 if r.get("ok") else 1
 
 
-def _brief() -> int:
+def _brief(lead: str = "claude") -> int:
     """SessionStart hook: one line of context only when something needs attention. Never starts the daemon."""
+    if os.environ.get("RELAY_ACTIVE") == "1":
+        return 0  # a peer relay itself started: no lead instructions, no syncing
     notes = []
     try:
         from . import sync
@@ -309,7 +314,8 @@ def _brief() -> int:
                          "review only if they agree.")
         gem5 = ((q.get("gemini") or {}).get("5h") or {}).get("pct")
         if gem5 is not None and gem5 < 15:
-            notes.append(f"Gemini 5h quota at {gem5}%: prefer opencode for delegation.")
+            notes.append(f"Gemini 5h quota at {gem5}%: prefer opencode for delegation." if lead == "claude" else
+                         f"Your Gemini 5h quota is at {gem5}%: hand big reads to the claude or opencode peer via relay_ask.")
     except Exception:
         pass
     if notes:

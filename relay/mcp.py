@@ -1,4 +1,4 @@
-"""MCP stdio server exposed to Claude Code (and, for lead-swap, to Antigravity). Thin client of the daemon."""
+"""MCP stdio server for the lead agent (Claude Code or Antigravity, set by `relay mcp --lead`). Thin daemon client."""
 
 from __future__ import annotations
 
@@ -10,16 +10,16 @@ from typing import Any
 from . import __version__
 from .daemon import api, ensure_daemon
 from .engine import RelayError
-from .policy import load_policy
+from .policy import LEAD_NAME, LEAD_OWN, load_policy
 from .util import HAS_SLACK, entry_cmd
 
 VERSIONS = {"2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"}
 
 ASK_TEMPLATE = (
     "Hand a task to another agent over a PERSISTENT conversation: same `label` = same conversation, which remembers "
-    "earlier turns (no need to repeat context). Goals: save the lead Claude's quota and get an independent view. "
+    "earlier turns (no need to repeat context). Goals: save your own quota and get an independent view from other models. "
     "DEFAULT IS TO DO THE WORK YOURSELF. Each call has a fixed cost (~18k input tokens on the peer, ~1 min for a new "
-    "Gemini conversation, plus your own prompt-writing and result-reading). Delegate only when (1) you would otherwise "
+    "conversation, plus your own prompt-writing and result-reading). Delegate only when (1) you would otherwise "
     "pull roughly 30k+ tokens of local files/logs/docs into your own context, (2) an independent view of a LARGE "
     "plan or diff is genuinely needed (never for small changes), or (3) your own quota is nearly exhausted. If unsure, "
     "do it yourself. Antigravity peers (gemini, agy-claude) share a daily job cap and run one at a time: put everything "
@@ -42,20 +42,38 @@ def _models(pol: dict[str, Any], peer: str) -> str:
     return ", ".join(f"{lv}={p[lv]}" for lv in ("light", "std", "deep") if p.get(lv)) or "unconfigured"
 
 
-def peer_lines(pol: dict[str, Any]) -> str:
+LEAD = "claude"  # set by serve(): which agent this MCP server answers to
+
+
+def offered(pol: dict[str, Any], lead: str) -> list[str]:
+    enabled = (pol.get("peers") or {}).get("enabled") or ["gemini", "agy-claude", "opencode", "claude"]
+    return [p for p in ("gemini", "claude", "opencode", "agy-claude") if p in enabled and p not in LEAD_OWN.get(lead, set())]
+
+
+def peer_lines(pol: dict[str, Any], lead: str = "claude") -> str:
     """Peer table built from the live policy, so model changes accepted via relay_registry show up without edits."""
     oc = pol.get("opencode") or {}
     deep_oc = ", ".join((oc.get("level_models") or {}).get("deep") or []) or "same chain"
     gates = pol.get("gates") or {}
-    return (
-        f"peer=gemini (Antigravity; {_models(pol, 'gemini')}; long context, web): read/summarize big files, logs, docs; "
-        "image/PDF reading (NOT ordinary web search: do that yourself); independent review of your plan or diff.\n"
-        f"peer=opencode (std/light fallback chain: {', '.join(oc.get('models') or []) or 'unconfigured'}; deep: {deep_oc}; "
-        "free tiers may retain data): mechanical work with a clear spec - tests, boilerplate, "
-        "repetitive refactors, docs. Never secrets or NDA material.\n"
-        f"peer=agy-claude (Claude on the Antigravity quota; {_models(pol, 'agy-claude')}): EMERGENCY ONLY when your own "
-        f"Claude quota is nearly gone; relay refuses unless that pool has >={gates.get('agy_claude_min_weekly_pct', 50)}% weekly left.\n"
-    )
+    c = pol.get("claude") or {}
+    agy_claude = (f"EMERGENCY ONLY when your own Claude quota is nearly gone; relay refuses unless that pool has "
+                  f">={gates.get('agy_claude_min_weekly_pct', 50)}% weekly left.") if lead == "claude" else (
+        "a Claude-family second opinion on your own Antigravity quota (same pool as you); relay refuses below "
+        f"{gates.get('agy_claude_min_weekly_pct', 50)}% weekly left.")
+    lines = {
+        "gemini": (f"peer=gemini (Antigravity; {_models(pol, 'gemini')}; long context, web): read/summarize big files, "
+                   "logs, docs; image/PDF reading (NOT ordinary web search: do that yourself); independent review of "
+                   "your plan or diff.\n"),
+        "claude": (f"peer=claude (Claude Code on the user's Claude plan; light={c.get('light')}, std={c.get('std')}, "
+                   f"deep={c.get('deep')}; daily cap {c.get('max_jobs_per_day', 20)}): independent review from another "
+                   "model family, careful code changes, hard debugging. File tools only (Read/Grep/Glob; Edit/Write "
+                   "with edit=true).\n"),
+        "opencode": (f"peer=opencode (std/light fallback chain: {', '.join(oc.get('models') or []) or 'unconfigured'}; "
+                     f"deep: {deep_oc}; free tiers may retain data): mechanical work with a clear spec - tests, "
+                     "boilerplate, repetitive refactors, docs. Never secrets or NDA material.\n"),
+        "agy-claude": f"peer=agy-claude (Claude on the Antigravity quota; {_models(pol, 'agy-claude')}): {agy_claude}\n",
+    }
+    return "".join(lines[p] for p in offered(pol, lead))
 
 
 def ask_desc() -> str:
@@ -63,12 +81,23 @@ def ask_desc() -> str:
         pol = load_policy()
     except Exception:  # noqa: BLE001 - a broken policy file must not break tools/list
         pol = {}
-    return ASK_TEMPLATE.replace("{peers}", peer_lines(pol))
+    return ASK_TEMPLATE.replace("{peers}", peer_lines(pol, LEAD))
+
+
+def ask_tool() -> dict[str, Any]:
+    try:
+        pol = load_policy()
+    except Exception:  # noqa: BLE001
+        pol = {}
+    t = json.loads(json.dumps(TOOLS[0]))
+    t["description"] = ask_desc()
+    t["inputSchema"]["properties"]["peer"]["enum"] = offered(pol, LEAD) or ["opencode"]
+    return t
 
 
 TOOLS: list[dict[str, Any]] = [
     {"name": "relay_ask", "description": "", "inputSchema": {"type": "object", "properties": {
-        "peer": {"type": "string", "enum": ["gemini", "opencode", "agy-claude"]},
+        "peer": {"type": "string", "enum": ["gemini", "claude", "opencode", "agy-claude"]},
         "prompt": {"type": "string"},
         "cwd": {"type": "string", "description": "Absolute workspace path."},
         "label": {"type": "string", "description": "Conversation name, e.g. 'review-auth'. Default 'main'."},
@@ -91,7 +120,7 @@ TOOLS: list[dict[str, Any]] = [
                                                       "note": {"type": "string"}}, "required": ["job_id", "outcome"]}},
     {"name": "relay_status", "description": (
         "Quota left (Antigravity Gemini/Claude pools), running jobs, conversations, locks, pending model changes, and "
-        "the scorecard. Scorecard per peer/model/category: acceptance (ok/fixed/redo) and ESTIMATED Claude-quota "
+        "the scorecard. Scorecard per peer/model/category: acceptance (ok/fixed/redo) and ESTIMATED lead-quota "
         "savings (avg_avoided = tokens you did not have to read, avg_cost = your cost of delegating, net_total = "
         "sum after rework over RATED jobs only, net_unrated = unproven rest; negative means delegating that kind of task wasted your quota - stop doing it)."),
      "inputSchema": {"type": "object", "properties": {"refresh_quota": {"type": "boolean", "default": False}}}},
@@ -148,6 +177,7 @@ def call_tool(name: str, a: dict[str, Any]) -> Any:
     if name == "relay_ask":
         a = dict(a)
         a["claude_session"] = os.environ.get("CLAUDE_CODE_SESSION_ID") or os.environ.get("RELAY_LEAD_SESSION") or ""
+        a["lead"] = LEAD
         wait = int(a.get("wait") if a.get("wait") is not None else 300)
         a["wait"] = wait
         return api("POST", "/api/ask", a, timeout=wait + 60)
@@ -178,7 +208,8 @@ def call_tool(name: str, a: dict[str, Any]) -> Any:
         oc = reg.get("opencode_models") or {}
         pol = load_policy()
         scores = reg.get("scores") or {}
-        current = {f"{p}.{lv}": pol[p].get(lv) for p in ("gemini", "agy-claude") for lv in ("light", "std", "deep")}
+        current = {f"{p}.{lv}": (pol.get(p) or {}).get(lv) for p in ("gemini", "agy-claude", "claude")
+                   for lv in ("light", "std", "deep")}
         current["opencode.models"] = pol["opencode"]["models"]
         return {"current_routing": current,
                 "agy_models": reg.get("agy_models"),
@@ -202,7 +233,9 @@ def _send(obj: dict[str, Any]) -> None:
     sys.stdout.flush()
 
 
-def serve() -> int:
+def serve(lead: str = "claude") -> int:
+    global LEAD
+    LEAD = lead if lead in LEAD_NAME else "claude"
     for line in sys.stdin:
         if not line.strip():
             continue
@@ -224,7 +257,7 @@ def serve() -> int:
             elif method == "ping":
                 _send({"jsonrpc": "2.0", "id": rid, "result": {}})
             elif method == "tools/list":
-                _send({"jsonrpc": "2.0", "id": rid, "result": {"tools": [dict(TOOLS[0], description=ask_desc()), *(t for t in TOOLS[1:] if HAS_SLACK or t["name"] != "relay_approve")]}})
+                _send({"jsonrpc": "2.0", "id": rid, "result": {"tools": [ask_tool(), *(t for t in TOOLS[1:] if HAS_SLACK or t["name"] != "relay_approve")]}})
             elif method == "tools/call":
                 try:
                     out = call_tool(str(params.get("name")), params.get("arguments") or {})

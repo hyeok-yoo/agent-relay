@@ -131,15 +131,16 @@ Claude compares the new model's public score and family with the current routing
 
 ```mermaid
 flowchart LR
-  C[Claude Code<br>lead] -- MCP: relay_ask / wait / rate --> D[relay daemon<br>127.0.0.1]
-  D -- ACP over stdio --> A[agy acp<br>Antigravity]
-  D -- local HTTP --> O[opencode serve]
-  A & O -- thoughts, tools, text --> D
-  D --> UI[Dashboard]
-  K[Collector<br>~20h, 0 tokens] -- model lists, quotas, scores --> D
-  D -- session start: changes --> C
-  C -- relay_config --> D
-  H[PreToolUse guard hook] -. checks every peer tool call .-> A
+  C["Claude Code (lead)"] -->|"MCP tools"| D["relay daemon, 127.0.0.1"]
+  D -->|"ACP over stdio"| A["agy acp (Antigravity)"]
+  D -->|"local HTTP"| O["opencode serve"]
+  A -->|"thoughts, tools, text"| D
+  O -->|"thoughts, tools, text"| D
+  D --> UI["Dashboard"]
+  K["Collector, every ~20h, 0 tokens"] -->|"model lists, quotas, scores"| D
+  D -->|"changes at session start"| C
+  C -->|"relay_config"| D
+  H["PreToolUse guard hook"] -.->|"checks every peer tool call"| A
 ```
 
 - **Peers run their official runtimes.** Antigravity runs through `agy acp` (Agent Client Protocol) and OpenCode through `opencode serve`. No credentials are extracted or reused.

@@ -116,15 +116,16 @@ relay_config set limits.idle_timeout_min 20
 
 ```mermaid
 flowchart LR
-  C[Claude Code<br>지휘] -- MCP: relay_ask / wait / rate --> D[relay 데몬<br>127.0.0.1]
-  D -- ACP over stdio --> A[agy acp<br>Antigravity]
-  D -- 로컬 HTTP --> O[opencode serve]
-  A & O -- 생각, 도구, 응답 --> D
-  D --> UI[대시보드]
-  K[수집기<br>약 20시간, 토큰 0] -- 모델 목록, 한도, 점수 --> D
-  D -- 세션 시작 시 변경 알림 --> C
-  C -- relay_config --> D
-  H[PreToolUse 가드 훅] -. 피어 도구 호출마다 검사 .-> A
+  C["Claude Code (지휘)"] -->|"MCP 도구"| D["relay 데몬, 127.0.0.1"]
+  D -->|"ACP over stdio"| A["agy acp (Antigravity)"]
+  D -->|"로컬 HTTP"| O["opencode serve"]
+  A -->|"생각, 도구, 응답"| D
+  O -->|"생각, 도구, 응답"| D
+  D --> UI["대시보드"]
+  K["수집기, 약 20시간마다, 토큰 0"] -->|"모델 목록, 한도, 점수"| D
+  D -->|"세션 시작 때 변경 알림"| C
+  C -->|"relay_config"| D
+  H["PreToolUse 가드 훅"] -.->|"피어 도구 호출마다 검사"| A
 ```
 
 - **실행 방식.** 피어는 공식 실행 환경으로만 돕니다. Antigravity는 `agy acp`(Agent Client Protocol), OpenCode는 `opencode serve`입니다. 자격증명을 빼서 쓰지 않습니다.

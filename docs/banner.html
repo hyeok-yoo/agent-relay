@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>agent-relay banner</title>
+<style>
+  :root { --bg:#0d0e11; --card:#16181d; --line:#262932; --ink:#f4f4f5; --ink2:#a1a1aa; --ink3:#71717a;
+          --orange:#f97316; --blue:#3b82f6; --green:#22c55e; --amber:#f59e0b; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1280px; height: 640px; background: var(--bg); }
+  body { font-family: "Segoe UI", system-ui, sans-serif; color: var(--ink); overflow: hidden; position: relative; }
+  .grid { position: absolute; inset: 0; background-image:
+            linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px);
+          background-size: 40px 40px; mask-image: radial-gradient(ellipse at 30% 40%, #000 30%, transparent 75%); }
+  .glow { position: absolute; width: 620px; height: 620px; left: -160px; top: -200px; border-radius: 50%;
+          background: radial-gradient(circle, rgba(249,115,22,.16), transparent 65%); }
+  .glow.b { left: auto; right: -200px; top: 220px; background: radial-gradient(circle, rgba(59,130,246,.16), transparent 65%); }
+  .wrap { position: relative; display: grid; grid-template-columns: 1fr 430px; gap: 40px; padding: 92px 80px 0; }
+  .mark { display: flex; align-items: center; gap: 12px; margin-bottom: 30px; }
+  .mark i { width: 22px; height: 22px; border-radius: 50%; background: var(--orange); display: block; }
+  .mark i.b { background: var(--blue); }
+  .mark span { width: 46px; height: 3px; background: linear-gradient(90deg, var(--orange), var(--blue)); border-radius: 2px; }
+  h1 { font-size: 88px; line-height: 1; font-weight: 700; letter-spacing: -.04em; }
+  .tag { margin-top: 26px; font-size: 26px; line-height: 1.42; color: var(--ink2); letter-spacing: -.01em; }
+  .tag b { color: var(--ink); font-weight: 600; }
+  .chips { margin-top: 38px; display: flex; gap: 10px; flex-wrap: wrap; }
+  .chips span { font-size: 17px; color: var(--ink2); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; background: rgba(255,255,255,.02); }
+  .stack { display: grid; gap: 18px; margin-top: 6px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 22px 24px; box-shadow: 0 20px 60px rgba(0,0,0,.45); }
+  .card h3 { font-size: 15px; font-weight: 600; color: var(--ink3); text-transform: none; letter-spacing: .01em; display: flex; align-items: center; gap: 8px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); }
+  .dot.g { background: var(--green); }
+  .row { margin-top: 14px; font: 500 15px/1.5 ui-monospace, Consolas, monospace; }
+  .key { color: var(--ink3); }
+  .old { color: var(--ink3); text-decoration: line-through; }
+  .arrow { color: var(--ink3); margin: 0 6px; }
+  .new { color: #9fe3b4; }
+  .note { margin-top: 12px; font-size: 15px; color: var(--ink3); }
+  .note code { font: 500 14px ui-monospace, Consolas, monospace; color: var(--ink2); }
+  .big { margin-top: 10px; font-size: 46px; font-weight: 700; letter-spacing: -.03em; }
+  .big small { font-size: 18px; font-weight: 500; color: var(--ink2); letter-spacing: 0; margin-left: 6px; }
+  .bars { margin-top: 12px; display: grid; gap: 8px; }
+  .bar { display: grid; grid-template-columns: 150px 1fr 70px; align-items: center; gap: 12px; font-size: 15px; color: var(--ink2); }
+  .bar div { height: 6px; border-radius: 3px; background: var(--green); }
+  .bar em { font-style: normal; text-align: right; color: var(--ink); }
+  .ex { position: absolute; right: 80px; bottom: 26px; font-size: 13px; color: var(--ink3); }
+</style>
+</head>
+<body>
+  <div class="grid"></div><div class="glow"></div><div class="glow b"></div>
+  <div class="wrap">
+    <div>
+      <div class="mark"><i></i><span></span><i class="b"></i></div>
+      <h1>agent-relay</h1>
+      <p class="tag">Claude Code hands work to <b>Antigravity</b> and <b>OpenCode</b>,<br>and moves to new models the day they ship.</p>
+      <div class="chips"><span>MCP server</span><span>Claude Code</span><span>Antigravity</span><span>OpenCode</span><span>Windows · macOS · Linux</span></div>
+    </div>
+    <div class="stack">
+      <div class="card">
+        <h3><i class="dot"></i>New model detected</h3>
+        <div class="row"><span class="key">gemini.std</span></div>
+        <div class="row" style="margin-top:4px"><span class="old">gemini-4-neon-high</span><span class="arrow">→</span><span class="new">gemini-4.1-neon-high</span></div>
+        <p class="note">Re-routed by Claude via <code>relay_config</code></p>
+      </div>
+      <div class="card">
+        <h3><i class="dot g"></i>Delegation savings, 7 days</h3>
+        <div class="big">+52.2k<small>tokens, est. net</small></div>
+        <div class="bars">
+          <div class="bar">Gemini review<div style="width:100%"></div><em>+41.2k</em></div>
+          <div class="bar">Gemini read<div style="width:30%"></div><em>+12.4k</em></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="ex">Example values</p>
+</body>
+</html>

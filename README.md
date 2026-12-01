@@ -1,101 +1,153 @@
-# agent-relay
+<p align="center">
+  <img src="docs/banner.png" alt="agent-relay: Claude Code hands work to Antigravity and OpenCode, and moves to new models the day they ship" width="100%">
+</p>
 
-**Your delegated agents switch to new models when they ship, without anyone editing a config.**
+<p align="center"><b>English</b> · <a href="README.ko.md">한국어</a></p>
 
-![agent-relay dashboard: live peer activity, delegation savings, and Claude re-routing to a new model (sample data)](docs/demo/demo.gif)
+<h3 align="center">Delegation tools hard-code model names and go stale the week a new model ships. This one notices and re-routes itself.</h3>
 
-agent-relay lets Claude Code hand work to Antigravity (`agy`) and OpenCode. It also keeps track of which models those tools offer and decides when to use them. A background collector notices new, removed or re-scored models at zero token cost. At the next session start the lead Claude reviews the change against public benchmark scores and its own record of how each model actually did, and re-routes each level to the better model if one exists. It then tells you in one line what changed.
+<p align="center">
+An MCP server that lets Claude Code hand big reads, reviews and chores to Antigravity and OpenCode,<br>
+keeps score of whether each hand-off actually saved tokens, and moves each level to a better model when one appears.
+</p>
 
-Most delegation tools hard-code model names, so they go stale the week a new model lands. Here the only thing Claude picks is a *level* (`light` / `std` / `deep`). Which model serves each level is data that gets updated on its own.
+<p align="center">
+  <img src="https://img.shields.io/badge/python-3.11%2B-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.11+">
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-4c4c4c?style=for-the-badge" alt="Windows, macOS, Linux">
+  <img src="https://img.shields.io/badge/MCP-server-111111?style=for-the-badge" alt="MCP server">
+  <img src="https://img.shields.io/badge/Claude%20Code-lead-D97757?style=for-the-badge&logo=claude&logoColor=white" alt="Claude Code">
+  <img src="https://img.shields.io/badge/Antigravity%20%C2%B7%20OpenCode-peers-4285F4?style=for-the-badge&logo=google&logoColor=white" alt="Antigravity and OpenCode">
+  <br>
+  <a href="https://github.com/hyeok-yoo/agent-relay/actions/workflows/test.yml"><img src="https://img.shields.io/github/actions/workflow/status/hyeok-yoo/agent-relay/test.yml?branch=main&style=for-the-badge&label=tests" alt="Tests"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm%20NC%201.0-2ea44f?style=for-the-badge" alt="License: PolyForm Noncommercial 1.0.0"></a>
+  <a href="https://github.com/hyeok-yoo/agent-relay/stargazers"><img src="https://img.shields.io/github/stars/hyeok-yoo/agent-relay?style=for-the-badge&color=f5c518" alt="Stars"></a>
+  <a href="https://github.com/sponsors/hyeok-yoo"><img src="https://img.shields.io/badge/sponsor-%E2%9D%A4-ea4aaa?style=for-the-badge&logo=githubsponsors&logoColor=white" alt="Sponsor"></a>
+</p>
 
-## How model tracking works
+<p align="center">
+  <a href="#why">Why</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#examples">Examples</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#faq">FAQ</a> ·
+  <a href="#support">Support</a>
+</p>
 
-```
-collector (every ~20h, 0 model tokens)        lead Claude (next session start)
-  agy models / opencode models ──┐              ┌─ relay_registry: current routing, new models,
-  agy /quota                     ├─ changes ──► │  public scores, per-model scorecard
-  Artificial Analysis scores ────┘   table      ├─ decides: move std to the new model? keep?
-                                                ├─ relay_config set gemini.std <new id>
-                                                └─ one line to you: "gemini std → X (higher score, same family)"
-```
+<p align="center">
+  <img src="docs/demo/demo.gif" alt="Dashboard: live peer activity, delegation savings, and Claude re-routing to a new model (sample data)" width="100%">
+</p>
 
-- **Detection** is plain code, not a model. It diffs model lists and scores and stores the differences.
-- **Decision** is made by the lead Claude, following written rules (`how_to_decide`): the new model must be available, at least as strong on public scores or the same family's successor, and not contradicted by the scorecard. Free models that may train on your input are never added without your OK.
-- **Feedback.** After each delegated result, Claude rates it `ok` / `fixed` / `redo`. That scorecard is what later routing decisions rely on, along with the public scores.
-- **Your call.** `models.on_change` is `auto` (Claude re-routes and reports), `ask` (Claude only mentions the change) or `off`.
+## Why
 
-## What else it does
+I use Claude Code all day, and a lot of my quota went to work that didn't need Claude: reading a 3,000-line log, a second look at a big diff, writing boilerplate tests. Antigravity and OpenCode can do that work on their own quotas. Wiring them in was easy. Two problems remained.
 
-- **Delegation that accounts for its own cost.** Each call has a fixed price: the peer re-reads context, you review the result. relay estimates tokens saved against tokens spent per job, shows the net, and tells Claude to stop delegating task types that lose.
-- **Persistent peer conversations.** Using the same `label` continues the same conversation.
-- **Quota gates.** Delegation is refused when an Antigravity pool drops below a threshold or the daily job cap is reached. It stops automatically on account-suspension errors.
-- **Liveness, not wall clock.** A job is stopped only after a stretch with no peer activity (default 10 min), or when it hits an optional hard cap. Long jobs that keep working are left to finish.
-- **Live view like a real harness.** The dashboard streams each job's thoughts, tool calls, files touched, commands, plan and reply as they happen.
-- **Scoped edit jobs.** `edit=true` requires a `scope` inside the working folder. Those paths are locked against the lead's own edits until the job ends.
+1. Every hand-off has a fixed cost: the peer re-reads context, a new conversation takes about a minute, and Claude still has to write the request and check the answer. Some hand-offs cost more than they save, and I had no way to tell which.
+2. Peer model names were hard-coded, so each new model meant editing config by hand.
 
-## Settings, for people and for AI
+| | Plain delegation | agent-relay |
+|---|---|---|
+| New model ships | Edit config by hand | Detected for free, Claude re-routes and tells you |
+| Did the hand-off pay off? | Unknown | Tokens saved vs. spent per job, rated `ok` / `fixed` / `redo` |
+| Peer quota running low | Find out when it errors | Refused before sending, with the reason |
+| Long job | Killed by a fixed timeout | Stopped only after a stretch with no activity |
+| What is the peer doing? | Wait and hope | Thoughts, files, commands and plan, live |
 
-Every tunable value is one documented, validated key: gates, caps, timeouts, the model per level, and safety. You can change them in three ways:
+From my own use so far: 16 delegations. 15 were rated: 12 used as-is, 3 needed fixes, none redone. The 8 Gemini reviews each read about 129k tokens of files so Claude didn't have to, at about 4.5k tokens of Claude's effort each. These are relay's own estimates from one person's use, not a benchmark.
 
-- **Ask Claude:** "only delegate to Gemini while it has more than 30% of its 5-hour quota left". Claude calls `relay_config` with `set gates.gemini_min_5h_pct 30`.
-- **Dashboard:** the ⚙ panel. Each field shows its meaning, unit, default and a reset button.
-- **CLI:**
-  ```powershell
-  python relay_entry.py config
-  ```
-  ```powershell
-  python relay_entry.py config set limits.idle_timeout_min 20
-  ```
+## Features
 
-Values that are out of range or unknown are rejected with a message saying what is accepted.
+- **Model tracking and self re-routing.** A collector diffs `agy models`, `opencode models` and public scores about every 20 hours, without spending model tokens. At the next session start, Claude reviews the change and moves `light` / `std` / `deep` to a better model with `relay_config`. You choose `auto`, `ask` or `off`.
+- **Delegation accounting.** Each job records the tokens it avoided against the tokens it cost. Claude rates the result, and task types that lose are flagged so Claude stops delegating them.
+- **Quota gates.** Delegation is refused below your thresholds for Antigravity's 5-hour and weekly pools, or past a daily cap. It stops automatically on account-suspension errors.
+- **Live view.** A local dashboard shows each job's thoughts, tool calls, files, commands, plan and reply as they stream in, plus quotas and savings. It's in English and Korean.
+- **Persistent peer conversations.** The same `label` continues the same conversation, so follow-ups don't resend context.
+- **Scoped edit jobs.** `edit=true` needs a `scope` inside the working folder. Those paths are locked against the lead's own edits until the job ends.
+- **Settings for people and for AI.** Every tunable is one documented, validated key. Ask Claude, use the dashboard, or use the CLI.
+- **Guardrails.**
+  - Read-only jobs can't write or run interpreters.
+  - Peers can't touch secrets or agent configs.
+  - Peer processes don't inherit your API keys.
+  - The local daemon proves itself before a client sends its token.
 
-## Safety model
+## Quick start
 
-These are guardrails for a semi-trusted peer that may be prompt-injected by files or pages it reads. They are not an OS sandbox.
-
-- **Read-only jobs** can use file tools and simple read commands only. Pipes, redirects, `--pre`, `--output` and interpreters are refused.
-- **Edit jobs** may write only inside `scope`. Antigravity's own permission requests for commands are rejected by default (`security.agy_edit_commands = harness`), so only what agy's own auto-run policy executes goes through. OpenCode test commands are opt-in.
-- **Protected paths** (relay's data folder, `~/.claude`, `~/.ssh`, `~/.gemini`, opencode config and others) cannot be read or written by peers.
-- **Peer processes get a minimal environment.** Your API keys and tokens are not inherited.
-- **The local daemon:**
-  - binds to `127.0.0.1` with exclusive port use and checks the Host header;
-  - needs a per-install token, and clients send it only after the daemon proves it knows the token (HMAC challenge);
-  - uses no CORS and a strict CSP.
-- **Secrets** are stored with owner-only permissions and redacted from stored results.
-
-## Requirements
-
-- Windows 10/11 or macOS (Apple Silicon or Intel). Linux works too.
-- Python 3.11+, standard library only: nothing to build or pip-install.
-- Claude Code
-- Antigravity CLI `agy` and/or `opencode` on `PATH`
-
-CI runs the test suite on Windows, macOS arm64, macOS Intel and Linux. Daily use so far is on Windows. On macOS the full Claude Code + Antigravity loop has been checked less; please open an issue if `doctor` reports something odd.
-
-## Install
+You need Python 3.11+, Claude Code, and `agy` and/or `opencode` on `PATH`. Nothing to pip-install.
 
 ```bash
 git clone https://github.com/hyeok-yoo/agent-relay
 cd agent-relay
-python3 relay_entry.py install     # Windows: python relay_entry.py install
+python3 relay_entry.py install      # Windows: python relay_entry.py install
 python3 relay_entry.py doctor
-python3 relay_entry.py dashboard
 ```
 
-- `install` registers the MCP server and hooks for Claude Code and Antigravity. It backs up each config file first and refuses to touch one it cannot parse. `install --remove` undoes it.
-- `doctor` checks the setup, including Python version, platform and where Antigravity keeps its config.
-- The daemon starts on demand. `autostart` starts it in the background at login:
-  - Windows: a Startup-folder entry
-  - macOS: a LaunchAgent
-  - Linux: an XDG autostart entry
-- `shortcut` adds a dashboard launcher:
-  - Windows: desktop and Start-menu icons
-  - macOS: an app in `~/Applications`
-  - Linux: a `.desktop` file
+`doctor` should look like this:
 
-The dashboard opens with a one-time sign-in code that is valid for 2 minutes, so the daemon token never appears in a URL or a process list.
+```
+[OK] agy on PATH
+[OK] opencode on PATH
+[OK] Claude MCP relay
+[OK] Claude guard hook
+[OK] Python 3.12 (darwin, arm64)
+[OK] Antigravity guard hook (~/.gemini/config/hooks.json)
+```
 
-## MCP tools
+Then start a new Claude Code session and give it a big job. Open the dashboard with `python3 relay_entry.py dashboard`.
+
+- **Undo:** `install` backs up every config file it touches and refuses to edit one it cannot parse. `install --remove` undoes it.
+- **Background start:** `autostart` starts the daemon at login (Windows Startup, macOS LaunchAgent, Linux XDG).
+- **Shortcut:** `shortcut` adds a dashboard launcher.
+
+## Examples
+
+**Offload a big read.** In Claude Code:
+
+> Have Gemini read logs/ and tell me why the nightly job failed.
+
+Claude calls `relay_ask(peer="gemini", category="read", ...)`. Gemini reads the files on its own quota and Claude gets the findings. The job's estimated saving shows in the dashboard. Claude rates the answer afterwards.
+
+**Set a rule in plain words.**
+
+> Only delegate to Gemini while it has more than 30% of its 5-hour quota left, and give jobs 20 minutes of silence before stopping them.
+
+Claude runs these two commands:
+
+```
+relay_config set gates.gemini_min_5h_pct 30
+relay_config set limits.idle_timeout_min 20
+```
+
+Out-of-range values are refused, and the error says what is accepted.
+
+**A new model lands.** The next session starts with one line:
+
+```
+[relay] 1 model change(s) detected. Before other delegation work, call relay_registry ...
+```
+
+Claude compares the new model's public score and family with the current routing, applies `relay_config set gemini.std <new id>` if it's better, and reports the change in one line.
+
+## How it works
+
+```mermaid
+flowchart LR
+  C[Claude Code<br>lead] -- MCP: relay_ask / wait / rate --> D[relay daemon<br>127.0.0.1]
+  D -- ACP over stdio --> A[agy acp<br>Antigravity]
+  D -- local HTTP --> O[opencode serve]
+  A & O -- thoughts, tools, text --> D
+  D --> UI[Dashboard]
+  K[Collector<br>~20h, 0 tokens] -- model lists, quotas, scores --> D
+  D -- session start: changes --> C
+  C -- relay_config --> D
+  H[PreToolUse guard hook] -. checks every peer tool call .-> A
+```
+
+- **Peers run their official runtimes.** Antigravity runs through `agy acp` (Agent Client Protocol) and OpenCode through `opencode serve`. No credentials are extracted or reused.
+- **Guard hook.** A `PreToolUse` hook checks every peer tool call. Read-only jobs may only read. Edit jobs may write only inside `scope`. Protected paths are refused either way.
+- **Edit jobs and commands.** In edit jobs, commands that Antigravity itself asks permission for are rejected by default (`security.agy_edit_commands = harness`). Only commands agy's own policy runs without asking go through.
+- **Local storage.** Everything lives in `~/.agent-relay`: SQLite, logs and `policy.json`. Secrets are stored owner-only and redacted from stored results.
+
+### MCP tools
 
 | Tool | Purpose |
 |---|---|
@@ -106,37 +158,37 @@ The dashboard opens with a one-time sign-in code that is valid for 2 minutes, so
 | `relay_registry` | Detected model changes plus what's needed to decide |
 | `relay_config` | Read or change settings |
 
-## Terms of service
+## FAQ
 
-agent-relay runs the unmodified Antigravity harness through ACP (Agent Client Protocol) and uses it as a subagent. The Antigravity terms revised in December 2026 explicitly allow this. agent-relay does not:
+**Is this allowed by Antigravity's terms?**
+Yes, as of the terms revised in December 2026, which explicitly allow running the unmodified harness through ACP and calling it as a subagent. agent-relay doesn't use Antigravity credentials outside the official runtime, doesn't act as a raw model proxy, and doesn't share entitlements between users. Check the current terms yourself.
 
-- use Antigravity credentials outside the official runtime;
-- act as a raw model proxy;
-- share entitlements between users.
+**Why not just use Claude Code's own subagents?**
+They spend your Claude quota. This sends the work to other quotas, and keeps a record of when that was worth it.
 
-Check the current terms yourself.
+**Does my code leave my machine?**
+Only through the peers you already use (Antigravity, OpenCode), under their own terms. relay itself talks only to `127.0.0.1`. The optional Artificial Analysis score lookup sends no code, only an API request for public model scores.
 
-agent-relay is an independent project, not affiliated with or endorsed by Google, Anthropic, OpenCode or Artificial Analysis. Product names are used only to say what it works with. Public model scores come from the [Artificial Analysis](https://artificialanalysis.ai) API and are fetched with your own free key (`relay_entry.py secret aa`); without a key, that part is skipped.
+**macOS?**
+CI runs the suite on macOS arm64 and Intel, Windows and Linux. My daily use is on Windows. If `doctor` reports something odd on a Mac, please open an issue.
 
-## Status
+**Is it a sandbox?**
+No. The guard is a guardrail against a semi-trusted peer that may be prompt-injected by what it reads. Run untrusted code in a VM.
 
-Built for daily use on one machine. The dashboard is in English or Korean (it follows your browser; toggle in the header). Issues are welcome.
+## Support
 
-The demo above uses sample data from `tests/preview_dashboard.py`; `docs/demo/record.mjs` re-records it.
+If agent-relay saves you quota, a star helps other people find it.
+
+- [Sponsor on GitHub](https://github.com/sponsors/hyeok-yoo). Sponsors at $10/month are listed here.
+- [Open an issue](https://github.com/hyeok-yoo/agent-relay/issues) for bugs, questions, or a commercial license.
 
 ## License
 
-[PolyForm Noncommercial 1.0.0](LICENSE) © Hyeok Yoo
+[PolyForm Noncommercial 1.0.0](LICENSE). Free for personal use, research, hobby projects and noncommercial organizations, and you may modify and share it under the same terms. Commercial use isn't covered: selling it, bundling it into a paid product or service, or using it inside a for-profit company. Open an issue to ask about that. This makes the project *source-available*, not OSI open source.
 
-**Free for:**
-- personal use, research and hobby projects;
-- noncommercial organizations: charities, schools, public research, government.
+---
 
-You may modify and share it under the same terms.
-
-**Not covered:** commercial use. That includes:
-- selling it;
-- bundling it into a paid product or service;
-- using it inside a for-profit company.
-
-To ask about a separate license for commercial use, open an issue. This license makes the project *source-available*, not OSI open source.
+<p align="center">
+Made by <a href="https://github.com/hyeok-yoo">Hyeok Yoo</a> · Not affiliated with or endorsed by Google, Anthropic, OpenCode or Artificial Analysis.<br>
+Model scores come from the <a href="https://artificialanalysis.ai">Artificial Analysis</a> API with your own free key. The demo and banner use sample data.
+</p>

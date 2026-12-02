@@ -281,6 +281,16 @@ def _background(engine: Engine) -> None:
         time.sleep(60)
 
 
+def _repair_shortcuts() -> None:
+    """Dashboard icons made before the rename point at a launcher that no longer exists; fix them in place."""
+    try:
+        from .shortcut import repair_stale
+        if repair_stale():
+            print("polycrew daemon: rewrote dashboard icons that still pointed at relay_entry.py", file=sys.stderr)
+    except Exception as exc:  # noqa: BLE001 - never let an icon stop the daemon
+        print(f"polycrew daemon: icon repair skipped ({exc})", file=sys.stderr)
+
+
 def serve() -> int:
     save_default_policy_if_missing()
     engine = Engine()
@@ -298,6 +308,7 @@ def serve() -> int:
     (data_dir() / "daemon.pid").write_text(str(os.getpid()), encoding="utf-8")
     engine.store.recover()  # only after the port is ours: a second daemon must not clear live jobs
     threading.Thread(target=_background, args=(engine,), daemon=True).start()
+    threading.Thread(target=_repair_shortcuts, daemon=True).start()
     cfg = None
     if HAS_SLACK:
         from . import slack

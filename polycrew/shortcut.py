@@ -105,7 +105,8 @@ def _posix_shortcut(remove: bool) -> int:
     return 0
 
 
-def shortcut(remove: bool) -> int:
+def shortcut(remove: bool, only_existing: bool = False) -> int:
+    """only_existing: rewrite icons that are already there, never add one the user deleted (used by repair)."""
     if os.name != "nt":
         return _posix_shortcut(remove)
     entry = pathlib.Path(__file__).resolve().parent.parent / "polycrew_entry.py"
@@ -115,13 +116,14 @@ def shortcut(remove: bool) -> int:
         _icon(ico)
     env = {**os.environ, "RS_NAME": NAME, "RS_EXE": str(pyw if pyw.exists() else sys.executable),
            "RS_ARGS": f'"{entry}" dashboard', "RS_ICO": str(ico), "RS_DIR": str(entry.parent),
-           "RS_REMOVE": "1" if remove else ""}
+           "RS_REMOVE": "1" if remove else "", "RS_ONLY": "1" if only_existing else ""}
     ps = r"""
 [Console]::OutputEncoding=[Text.Encoding]::UTF8
 $sh=New-Object -ComObject WScript.Shell
 foreach($d in 'Desktop','Programs'){
   $p=Join-Path ([Environment]::GetFolderPath($d)) ($env:RS_NAME+'.lnk')
   if($env:RS_REMOVE){ if(Test-Path -LiteralPath $p){Remove-Item -LiteralPath $p; "removed $p"}; continue }
+  if($env:RS_ONLY -and -not (Test-Path -LiteralPath $p)){ continue }
   $l=$sh.CreateShortcut($p); $l.TargetPath=$env:RS_EXE; $l.Arguments=$env:RS_ARGS
   $l.WorkingDirectory=$env:RS_DIR; $l.IconLocation=$env:RS_ICO; $l.Save(); "created $p"
 }"""
@@ -129,3 +131,41 @@ foreach($d in 'Desktop','Programs'){
                        encoding="utf-8", errors="replace")
     print((r.stdout + r.stderr).strip())
     return r.returncode
+
+
+OLD_ENTRY = "relay_entry.py"  # the launcher before the rename to polycrew (0.2); icons made then no longer open
+
+
+def _win_folder(csidl: int) -> pathlib.Path | None:
+    import ctypes
+    buf = ctypes.create_unicode_buffer(260)
+    if ctypes.windll.shell32.SHGetFolderPathW(None, csidl, None, 0, buf) != 0:
+        return None
+    return pathlib.Path(buf.value)
+
+
+def _mentions_old(path: pathlib.Path) -> bool:
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return False
+    return OLD_ENTRY.encode() in data or OLD_ENTRY.encode("utf-16-le") in data
+
+
+def repair_stale() -> bool:
+    """Rewrite dashboard icons that still start the old launcher. Cheap when there is nothing to fix: it only reads
+    the icon files. Returns True when something was rewritten."""
+    if os.name == "nt":
+        icons = [d / f"{NAME}.lnk" for d in (_win_folder(0x10), _win_folder(0x02)) if d]  # Desktop, Start menu
+        if not any(_mentions_old(p) for p in icons):
+            return False
+        return shortcut(False, only_existing=True) == 0
+    if sys.platform == "darwin":
+        if not _mentions_old(pathlib.Path.home() / "Applications" / f"{NAME}.app" / "Contents" / "MacOS" / "run"):
+            return False
+        return _posix_shortcut(False) == 0
+    old = pathlib.Path(os.environ.get("XDG_DATA_HOME") or pathlib.Path.home() / ".local/share") / "applications" / "agent-relay.desktop"
+    if not old.exists():
+        return False
+    old.unlink(missing_ok=True)
+    return _posix_shortcut(False) == 0

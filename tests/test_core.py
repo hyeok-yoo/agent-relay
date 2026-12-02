@@ -245,5 +245,28 @@ class ParserTest(unittest.TestCase):
         self.assertEqual(q["claude"]["weekly"]["pct"], 100.0)
 
 
+class StaleShortcutTest(unittest.TestCase):
+    def test_old_launcher_detected_in_ascii_and_utf16(self):
+        from polycrew import shortcut
+        d = pathlib.Path(tempfile.mkdtemp())
+        old_a, old_w, new = d / "a", d / "w", d / "n"
+        old_a.write_bytes(b'#!/bin/sh' + bytes([10]) + b'exec python "/x/relay_entry.py" dashboard')
+        old_w.write_bytes(bytes([0, 1, 2]) + '"C:/x/relay_entry.py" dashboard'.encode("utf-16-le"))  # .lnk StringData
+        new.write_bytes('"C:/x/polycrew_entry.py" dashboard'.encode("utf-16-le"))
+        self.assertTrue(shortcut._mentions_old(old_a))
+        self.assertTrue(shortcut._mentions_old(old_w))
+        self.assertFalse(shortcut._mentions_old(new))
+        self.assertFalse(shortcut._mentions_old(d / "missing"))
+
+    def test_repair_is_a_no_op_without_stale_icons(self):
+        from polycrew import shortcut
+        with mock.patch.object(shortcut, "_mentions_old", return_value=False), \
+                mock.patch.object(shortcut, "shortcut") as sc, mock.patch.object(shortcut, "_posix_shortcut") as ps, \
+                mock.patch.dict(os.environ, {"XDG_DATA_HOME": tempfile.mkdtemp()}):
+            self.assertFalse(shortcut.repair_stale())
+        sc.assert_not_called()
+        ps.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

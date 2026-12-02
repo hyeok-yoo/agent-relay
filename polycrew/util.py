@@ -114,6 +114,19 @@ class Watch:
         return 5.0
 
 
+def _link_legacy(legacy: pathlib.Path, target: pathlib.Path) -> None:
+    """Leave ~/.agent-relay pointing at ~/.polycrew, so paths users wrote into their own configs before the rename
+    (e.g. an opencode `{file:~/.agent-relay/secrets/...}` key) keep working. Best effort."""
+    try:
+        if os.name == "nt":  # a junction needs no admin rights or developer mode, unlike a symlink
+            import subprocess
+            subprocess.run(["cmd", "/c", "mklink", "/J", str(legacy), str(target)], capture_output=True, timeout=10)
+        else:
+            os.symlink(target, legacy, target_is_directory=True)
+    except Exception:  # noqa: BLE001 - the move already succeeded; a missing link only affects hand-made configs
+        pass
+
+
 def data_dir() -> pathlib.Path:
     override = os.environ.get("POLYCREW_HOME", "").strip()
     p = pathlib.Path(override).expanduser() if override else pathlib.Path.home() / ".polycrew"
@@ -123,6 +136,7 @@ def data_dir() -> pathlib.Path:
             os.replace(legacy, p)
         except OSError:
             return legacy  # in use by an old process; moved on the next start
+        _link_legacy(legacy, p)
     if not p.exists():
         p.mkdir(parents=True)
         try:
@@ -176,7 +190,18 @@ def protected_paths(raw: bool = False) -> list[str]:
 
 
 def db_path() -> pathlib.Path:
-    return data_dir() / "polycrew.db"
+    d = data_dir()
+    p = d / "polycrew.db"
+    legacy = d / "relay.db"  # name before 0.2; keep jobs, sessions and the scorecard across the rename
+    if not p.exists() and legacy.exists():
+        try:
+            for suffix in ("", "-wal", "-shm"):
+                src = d / f"relay.db{suffix}"
+                if src.exists():
+                    os.replace(src, d / f"polycrew.db{suffix}")
+        except OSError:
+            return legacy  # held open by an old process; moved on the next start
+    return p
 
 
 def port() -> int:

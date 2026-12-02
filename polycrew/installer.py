@@ -204,25 +204,39 @@ def _run_hook(label: str, cmd: str) -> str:
 def doctor() -> list[str]:
     import shutil as sh
     lines = []
-    for exe in ("agy", "opencode", "claude", "git"):
-        lines.append(f"[{'OK' if sh.which(exe) else 'MISSING'}] {exe} on PATH")
-    cj, sp = claude_paths()
-    lines.append(f"[{'OK' if 'polycrew' in (_read(cj).get('mcpServers') or {}) else 'MISSING'}] Claude MCP polycrew")
-    pre = ((_read(sp).get("hooks") or {}).get("PreToolUse") or [])
-    lines.append(f"[{'OK' if any(_is_ours(e) for e in pre) else 'MISSING'}] Claude guard hook")
-    for label, entries in (("guard", pre), ("brief", (_read(sp).get("hooks") or {}).get("SessionStart") or [])):
-        for cmd in [x["command"] for e in entries if _is_ours(e) for x in e.get("hooks", [])]:
-            lines.append(_run_hook(label, cmd))  # being registered is not enough: run it the way Claude Code does
-    lines.append(f"[{'WARN' if any(_is_v2(e) for e in pre) else 'OK'}] no v2 hook left in Claude settings")
+    from .policy import PEER_BIN
+    for exe in ("agy", "opencode", "claude"):  # each is optional: a missing one only switches its peers off
+        if sh.which(exe):
+            lines.append(f"[OK] {exe} on PATH")
+        else:
+            off = ", ".join(p for p, b in PEER_BIN.items() if b == exe)
+            lines.append(f"[--] {exe} not installed (optional; peer {off} not offered)")
+    lines.append(f"[{'OK' if sh.which('git') else 'MISSING'}] git on PATH")
+    if sh.which("claude"):  # an agent that is not installed has nothing to check
+        cj, sp = claude_paths()
+        lines.append(f"[{'OK' if 'polycrew' in (_read(cj).get('mcpServers') or {}) else 'MISSING'}] Claude MCP polycrew")
+        pre = ((_read(sp).get("hooks") or {}).get("PreToolUse") or [])
+        lines.append(f"[{'OK' if any(_is_ours(e) for e in pre) else 'MISSING'}] Claude guard hook")
+        for label, entries in (("guard", pre), ("brief", (_read(sp).get("hooks") or {}).get("SessionStart") or [])):
+            for cmd in [x["command"] for e in entries if _is_ours(e) for x in e.get("hooks", [])]:
+                lines.append(_run_hook(label, cmd))  # being registered is not enough: run it the way Claude Code does
+        lines.append(f"[{'WARN' if any(_is_v2(e) for e in pre) else 'OK'}] no v2 hook left in Claude settings")
     py = sys.version_info
     lines.append(f"[{'OK' if py >= (3, 11) else 'FAIL'}] Python {py.major}.{py.minor} ({sys.platform}, {__import__('platform').machine()})")
-    mp, hp = agy_paths()
-    gem = pathlib.Path.home() / ".gemini"
-    if not gem.exists():
-        lines.append(f"[WARN] {gem} not found: Antigravity has not run on this machine yet, or keeps its config elsewhere")
-    lines.append(f"[{'OK' if _is_ours(_read(hp)) else 'MISSING'}] Antigravity guard hook ({hp})")
-    agy_mcp = (_read(mp).get("mcpServers") or {}).get("polycrew") or {}
-    lines.append(f"[{'OK' if 'antigravity' in (agy_mcp.get('args') or []) else 'MISSING'}] Antigravity MCP polycrew as lead ({mp})")
-    lines.append(f"[{'OK' if '--lead antigravity' in json.dumps(_read(hp)) else 'MISSING'}] Antigravity SessionStart brief hook")
-    lines.append(f"[{'WARN' if _is_v2(_read(hp)) else 'OK'}] no v2 hook left in Antigravity hooks")
+    if sh.which("agy"):
+        mp, hp = agy_paths()
+        gem = pathlib.Path.home() / ".gemini"
+        if not gem.exists():
+            lines.append(f"[WARN] {gem} not found: Antigravity has not run on this machine yet, or keeps its config elsewhere")
+        lines.append(f"[{'OK' if _is_ours(_read(hp)) else 'MISSING'}] Antigravity guard hook ({hp})")
+        agy_mcp = (_read(mp).get("mcpServers") or {}).get("polycrew") or {}
+        lines.append(f"[{'OK' if 'antigravity' in (agy_mcp.get('args') or []) else 'MISSING'}] Antigravity MCP polycrew as lead ({mp})")
+        lines.append(f"[{'OK' if '--lead antigravity' in json.dumps(_read(hp)) else 'MISSING'}] Antigravity SessionStart brief hook")
+        lines.append(f"[{'WARN' if _is_v2(_read(hp)) else 'OK'}] no v2 hook left in Antigravity hooks")
+    for oc in (pathlib.Path.home() / ".config" / "opencode" / n for n in ("opencode.json", "opencode.jsonc")):
+        try:
+            if ".agent-relay" in oc.read_text(encoding="utf-8-sig"):
+                lines.append(f"[WARN] {oc} still points at ~/.agent-relay (renamed to ~/.polycrew): update that path")
+        except OSError:
+            pass
     return lines

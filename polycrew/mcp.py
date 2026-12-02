@@ -10,7 +10,7 @@ from typing import Any
 from . import __version__
 from .daemon import api, ensure_daemon
 from .engine import PolycrewError
-from .policy import LEAD_NAME, LEAD_OWN, load_policy
+from .policy import LEAD_NAME, LEAD_OWN, load_policy, peer_installed
 from .util import HAS_SLACK, entry_cmd
 
 VERSIONS = {"2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"}
@@ -46,8 +46,11 @@ LEAD = "claude"  # set by serve(): which agent this MCP server answers to
 
 
 def offered(pol: dict[str, Any], lead: str) -> list[str]:
-    enabled = (pol.get("peers") or {}).get("enabled") or ["gemini", "agy-claude", "opencode", "claude"]
-    return [p for p in ("gemini", "claude", "opencode", "agy-claude") if p in enabled and p not in LEAD_OWN.get(lead, set())]
+    """Peers crew_ask may name: enabled in settings (an empty list means none, as in the engine), not the lead
+    itself, and installed on this machine."""
+    enabled = (pol.get("peers") or {}).get("enabled", ["gemini", "agy-claude", "opencode", "claude"]) or []
+    return [p for p in ("gemini", "claude", "opencode", "agy-claude")
+            if p in enabled and p not in LEAD_OWN.get(lead, set()) and peer_installed(p)]
 
 
 def peer_lines(pol: dict[str, Any], lead: str = "claude") -> str:
@@ -84,14 +87,18 @@ def ask_desc() -> str:
     return ASK_TEMPLATE.replace("{peers}", peer_lines(pol, LEAD))
 
 
-def ask_tool() -> dict[str, Any]:
+def ask_tool() -> dict[str, Any] | None:
+    """crew_ask with only the peers usable here, or None when there are none (memory and history still work)."""
     try:
         pol = load_policy()
     except Exception:  # noqa: BLE001
         pol = {}
+    peers = offered(pol, LEAD)
+    if not peers:
+        return None
     t = json.loads(json.dumps(TOOLS[0]))
     t["description"] = ask_desc()
-    t["inputSchema"]["properties"]["peer"]["enum"] = offered(pol, LEAD) or ["opencode"]
+    t["inputSchema"]["properties"]["peer"]["enum"] = peers
     return t
 
 
@@ -323,7 +330,9 @@ def serve(lead: str = "claude") -> int:
             elif method == "ping":
                 _send({"jsonrpc": "2.0", "id": rid, "result": {}})
             elif method == "tools/list":
-                _send({"jsonrpc": "2.0", "id": rid, "result": {"tools": [ask_tool(), *(t for t in TOOLS[1:] if HAS_SLACK or t["name"] != "crew_approve")]}})
+                ask = ask_tool()
+                _send({"jsonrpc": "2.0", "id": rid, "result": {"tools": [*([ask] if ask else []), *(
+                    t for t in TOOLS[1:] if HAS_SLACK or t["name"] != "crew_approve")]}})
             elif method == "tools/call":
                 try:
                     out = call_tool(str(params.get("name")), params.get("arguments") or {})

@@ -145,6 +145,26 @@ class ClaudeBackendTest(unittest.TestCase):
 
 
 class McpLeadSurfaceTest(unittest.TestCase):
+    def setUp(self):
+        p = mock.patch("polycrew.mcp.peer_installed", return_value=True)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_uninstalled_peers_are_not_offered(self):
+        pol = policy.load_policy()
+        only_oc = lambda peer: peer == "opencode"  # noqa: E731
+        with mock.patch("polycrew.mcp.peer_installed", side_effect=only_oc):
+            self.assertEqual(mcp.offered(pol, "claude"), ["opencode"])
+            self.assertEqual(mcp.offered(pol, "antigravity"), ["opencode"])
+        with mock.patch("polycrew.mcp.peer_installed", return_value=False), \
+                mock.patch("polycrew.mcp.load_policy", return_value=policy.DEFAULT_POLICY):
+            self.assertEqual(mcp.offered(pol, "claude"), [])
+            self.assertIsNone(mcp.ask_tool())  # no peer here: crew_ask is left out of tools/list
+
+    def test_empty_enabled_list_means_none(self):
+        pol = dict(policy.load_policy(), peers={"enabled": []})
+        self.assertEqual(mcp.offered(pol, "claude"), [])
+
     def test_offered_respects_lead_and_peers_enabled(self):
         pol = policy.load_policy()
         claude = mcp.offered(pol, "claude")
@@ -183,6 +203,9 @@ class McpLeadSurfaceTest(unittest.TestCase):
 
 class EngineLeadTest(unittest.TestCase):
     def setUp(self):
+        p = mock.patch("polycrew.engine.peer_installed", return_value=True)
+        p.start()
+        self.addCleanup(p.stop)
         self.ws = tempfile.mkdtemp()
         self.engine = Engine()
         self.patches = [
@@ -210,6 +233,12 @@ class EngineLeadTest(unittest.TestCase):
     def test_antigravity_own_peer_rejected(self):
         with self.assertRaises(PolycrewError):
             self._submit("gemini", "antigravity")
+
+    def test_uninstalled_peer_rejected_before_a_job_starts(self):
+        with mock.patch("polycrew.engine.peer_installed", return_value=False):
+            with self.assertRaises(PolycrewError) as ctx:
+                self._submit("opencode", "claude")
+        self.assertIn("not installed", str(ctx.exception))
 
     def test_unknown_lead_rejected(self):
         with self.assertRaises(PolycrewError) as ctx:

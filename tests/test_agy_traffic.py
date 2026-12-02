@@ -5,6 +5,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -41,6 +42,9 @@ class FakeAgy:
 
 class TrafficTest(unittest.TestCase):
     def setUp(self):
+        p = mock.patch("polycrew.engine.peer_installed", return_value=True)  # CI has no agy; FakeAgy stands in
+        p.start()
+        self.addCleanup(p.stop)
         self.cwd = tempfile.mkdtemp()
         self.e = Engine.__new__(Engine)
         self.e.store = Store(os.path.join(self.cwd, "t.db"))

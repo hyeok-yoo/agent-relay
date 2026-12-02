@@ -13,7 +13,8 @@ import traceback
 from typing import Any
 
 from . import acp, claude_peer, limits, opencode, savings
-from .policy import LEAD_NAME, LEAD_OWN, LEADS, LEVELS, load_policy, opencode_allowed, resolve_agy_model
+from .policy import (LEAD_NAME, LEAD_OWN, LEADS, LEVELS, PEER_BIN, load_policy, opencode_allowed, peer_installed,
+                     resolve_agy_model)
 from .store import Store
 from .util import Watch, data_dir, is_within, norm_path, paths_overlap, redact, user_env
 
@@ -290,6 +291,9 @@ class Engine:
             raise PolycrewError(f"{peer} is {LEAD_NAME[lead]} itself; use your own subagents or another peer.")
         if peer not in (pol.get("peers") or {}).get("enabled", PEERS):
             raise PolycrewError(f"{peer} is disabled in settings (peers.enabled). Do it yourself or use an enabled peer.")
+        if not peer_installed(peer):
+            raise PolycrewError(f"{peer} needs the `{PEER_BIN[peer]}` command, which is not installed on this machine. "
+                                "Do it yourself or use another peer.")
         level = str(a.get("level") or "std")
         if level not in LEVELS:
             raise PolycrewError(f"level must be one of {LEVELS}")

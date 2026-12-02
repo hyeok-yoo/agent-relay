@@ -12,6 +12,7 @@ import copy
 import json
 import os
 import re
+import shutil
 import sys
 from typing import Any
 
@@ -23,6 +24,13 @@ LEVELS = ("light", "std", "deep")
 LEADS = ("claude", "antigravity")
 LEAD_NAME = {"claude": "Claude Code", "antigravity": "Antigravity"}
 LEAD_OWN = {"claude": {"claude"}, "antigravity": {"gemini"}}
+# The command each peer runs on. A peer whose command is missing is never offered, so any subset of the three
+# agents works: Claude Code alone with opencode, Antigravity alone, and so on.
+PEER_BIN = {"gemini": "agy", "agy-claude": "agy", "opencode": "opencode", "claude": "claude"}
+
+
+def peer_installed(peer: str) -> bool:
+    return shutil.which(PEER_BIN.get(peer, peer)) is not None
 
 DEFAULT_POLICY: dict[str, Any] = {
     "peers": {"enabled": ["gemini", "agy-claude", "opencode", "claude"]},
